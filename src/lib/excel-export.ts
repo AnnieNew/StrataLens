@@ -48,7 +48,6 @@ const SEVERITY_COLORS: Record<RiskSeverity, string> = {
 
 function text(value: string, style: Partial<CellObject> = {}): Cell {
   // Control characters, which PDF text can contain, are not valid in an xlsx file
-  // eslint-disable-next-line no-control-regex
   const clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
   if (!clean) return null
   return {
@@ -344,7 +343,6 @@ export function buildReportSheets(
 
 /** File name for the export, without characters that Windows or macOS reject */
 export function getExportFileName(propertyName: string, exportedAt: Date = new Date()): string {
-  // eslint-disable-next-line no-control-regex
   const name = propertyName.replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '-').trim().slice(0, 100)
   const day = [exportedAt.getFullYear(), exportedAt.getMonth() + 1, exportedAt.getDate()]
     .map((n) => String(n).padStart(2, '0'))

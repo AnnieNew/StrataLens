@@ -247,14 +247,14 @@ function DepreciationView({ data }: { data: Record<string, unknown> }) {
   )
 }
 
+function YesNo({ value }: { value: unknown }) {
+  if (value === null || value === undefined) return <Badge variant="gray">Unknown</Badge>
+  return <Badge variant={value === true ? 'green' : 'critical'}>{value === true ? 'Yes' : 'No'}</Badge>
+}
+
 function BylawsView({ data }: { data: Record<string, unknown> }) {
   const petRestrictions = Array.isArray(data.petRestrictions) ? data.petRestrictions : []
   const notableRestrictions = Array.isArray(data.notableRestrictions) ? data.notableRestrictions : []
-
-  function YesNo({ value }: { value: unknown }) {
-    if (value === null || value === undefined) return <Badge variant="gray">Unknown</Badge>
-    return <Badge variant={value === true ? 'green' : 'critical'}>{value === true ? 'Yes' : 'No'}</Badge>
-  }
 
   return (
     <div className="space-y-4">
