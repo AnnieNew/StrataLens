@@ -33,9 +33,7 @@ export async function POST(request: NextRequest) {
 
         sendEvent(controller, encoder, { type: 'progress', message: 'Reading PDF...' })
 
-        // Convert to Node.js Buffer immediately — ArrayBuffer from file.arrayBuffer()
-        // can be detached by unpdf's internal transfer, making it unusable for base64 encoding later.
-        // Buffer.from() copies the bytes, so it's safe to reuse across both paths.
+        // Reused for text extraction and base64 encoding; extractPdfText works on its own copy.
         const buffer = Buffer.from(await file.arrayBuffer())
 
         // Extract text for classification + analysis path decision
@@ -61,7 +59,8 @@ export async function POST(request: NextRequest) {
               textWasFiltered = processed.wasFiltered
             }
           }
-        } catch {
+        } catch (err) {
+          console.error('PDF text extraction failed, falling back to native PDF:', err)
           useNativePdf = true
         }
 
