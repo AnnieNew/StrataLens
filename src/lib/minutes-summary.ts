@@ -24,9 +24,11 @@ export interface MinutesSummary {
 const TOPICS: [category: RiskCategory, title: string][] = [
   ['special_levy', 'Special levies'],
   ['deferred_maintenance', 'Repairs and maintenance'],
+  ['insurance', 'Insurance'],
   ['litigation', 'Legal disputes'],
   ['financial_health', 'Finances'],
   ['bylaw_restriction', 'Bylaws and restrictions'],
+  ['parking_storage', 'Parking and storage'],
   ['governance', 'How the strata is run'],
   ['other', 'Other points'],
 ]

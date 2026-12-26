@@ -1,6 +1,12 @@
 import { DocumentType } from '@/types'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import {
+  REPORT_LABELS,
+  describeReportMention,
+  getDocumentFacts,
+  getOutdatedBylaws,
+} from '@/lib/document-facts'
 
 interface DocumentTypeViewProps {
   documentType: DocumentType
@@ -255,17 +261,15 @@ function YesNo({ value }: { value: unknown }) {
 function BylawsView({ data }: { data: Record<string, unknown> }) {
   const petRestrictions = Array.isArray(data.petRestrictions) ? data.petRestrictions : []
   const notableRestrictions = Array.isArray(data.notableRestrictions) ? data.notableRestrictions : []
+  const outdatedBylaws = getOutdatedBylaws(data)
 
   return (
     <div className="space-y-4">
       <Card padding="sm">
-        <InfoRow label="Rental Allowed" value={<YesNo value={data.rentalAllowed} />} />
-        {data.rentalRestrictions ? (
-          <InfoRow label="Rental Restrictions" value={String(data.rentalRestrictions)} />
-        ) : null}
-        {data.rentalCapPercent != null ? (
-          <InfoRow label="Rental Cap" value={`${data.rentalCapPercent}% of units`} />
-        ) : null}
+        <InfoRow
+          label="Long-Term Rental (residential)"
+          value={<Badge variant="green">Allowed by BC law</Badge>}
+        />
         <InfoRow label="Short-Term Rental (Airbnb)" value={<YesNo value={data.shortTermRentalAllowed} />} />
         <InfoRow label="Pets Allowed" value={<YesNo value={data.petsAllowed} />} />
         {data.ageRestrictions ? (
@@ -305,11 +309,82 @@ function BylawsView({ data }: { data: Record<string, unknown> }) {
           </ul>
         </div>
       )}
+
+      {outdatedBylaws.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold text-gray-700 mb-1">Bylaws No Longer Valid</h4>
+          <p className="text-xs text-gray-500 mb-2">
+            Still written in the bylaws, but BC law has made them invalid since November 24, 2022.
+          </p>
+          <ul className="space-y-1">
+            {outdatedBylaws.map((item, i) => (
+              <li key={i} className="text-sm text-gray-500 bg-gray-50 rounded-lg px-3 py-1.5">
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }
 
-export function DocumentTypeView({ documentType, documentSpecific }: DocumentTypeViewProps) {
+/** Insurance, parking and report details, which any type of document can hold */
+function SharedFactsView({ data }: { data: Record<string, unknown> }) {
+  const facts = getDocumentFacts(data)
+  if (!facts) return null
+
+  const groups = [
+    {
+      title: 'Insurance',
+      rows: facts.insurance.map(({ item, amount, page }) => ({ text: item, value: amount, page })),
+    },
+    {
+      title: 'Parking & Storage',
+      rows: facts.parkingStorage.map(({ item, page }) => ({ text: item, value: undefined, page })),
+    },
+    {
+      title: 'Required Reports',
+      rows: facts.reports.map((mention) => ({
+        text: REPORT_LABELS[mention.report],
+        value: describeReportMention(mention),
+        page: mention.page,
+      })),
+    },
+  ].filter((group) => group.rows.length > 0)
+
+  return (
+    <>
+      {groups.map((group) => (
+        <div key={group.title}>
+          <h4 className="text-sm font-semibold text-gray-700 mb-2">{group.title}</h4>
+          <ul className="space-y-1">
+            {group.rows.map((row, i) => (
+              <li key={i} className="flex items-start justify-between gap-4 text-sm bg-gray-50 rounded-lg px-3 py-1.5">
+                <span className="text-gray-700">
+                  {row.text}
+                  {row.page ? <span className="text-gray-400"> (page {row.page})</span> : null}
+                </span>
+                {row.value ? <span className="font-medium text-gray-900 text-right">{row.value}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  )
+}
+
+export function DocumentTypeView(props: DocumentTypeViewProps) {
+  return (
+    <div className="space-y-4">
+      <TypeView {...props} />
+      <SharedFactsView data={props.documentSpecific} />
+    </div>
+  )
+}
+
+function TypeView({ documentType, documentSpecific }: DocumentTypeViewProps) {
   switch (documentType) {
     case 'meeting_minutes':
       return <MeetingMinutesView data={documentSpecific} />

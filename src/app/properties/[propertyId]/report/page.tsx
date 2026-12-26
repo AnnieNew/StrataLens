@@ -7,6 +7,8 @@ import { useDocuments } from '@/hooks/useDocuments'
 import { HealthScoreGauge } from '@/components/analysis/HealthScoreGauge'
 import { RiskFlagList } from '@/components/analysis/RiskFlagList'
 import { MinutesSummary } from '@/components/analysis/MinutesSummary'
+import { CrossFileSummary } from '@/components/analysis/CrossFileSummary'
+import { DocumentChecklist } from '@/components/analysis/DocumentChecklist'
 import { DocumentTypeView } from '@/components/analysis/DocumentTypeView'
 import { Button } from '@/components/ui/Button'
 import { DOCUMENT_TYPE_LABELS } from '@/types'
@@ -121,6 +123,7 @@ export default function ReportPage() {
 
         <div className="p-8 space-y-10">
           {minutes && <MinutesSummary summary={minutes} />}
+          <CrossFileSummary property={property} documents={documents} />
 
           {/* Overall Health */}
           <section className="report-section">
@@ -181,6 +184,8 @@ export default function ReportPage() {
               </div>
             </section>
           )}
+
+          <DocumentChecklist documents={analyzedDocs} />
 
           {/* Per-document sections */}
           {analyzedDocs.map((doc, index) => (

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DocumentType } from '@/types'
+import { REPORT_KINDS, REPORT_STATUSES } from '@/lib/document-facts'
 
 export const RiskFlagSchema = z.object({
   severity: z.enum(['critical', 'high', 'medium', 'low']),
@@ -10,6 +11,8 @@ export const RiskFlagSchema = z.object({
     'financial_health',
     'bylaw_restriction',
     'governance',
+    'insurance',
+    'parking_storage',
     'other',
   ]),
   title: z.string(),
@@ -42,6 +45,23 @@ const expenseSchema = z.object({
   item: z.string(),
   year: z.number().nullable(),
   estimatedCost: z.number().nullable(),
+})
+
+// Asked of every document, because these turn up in any of them
+const sharedFieldsSchema = z.object({
+  documentDate: z.string().nullable(),
+  insuranceDetails: z.array(
+    z.object({ item: z.string(), amount: z.string().nullable(), page: z.number().nullable() })
+  ),
+  parkingStorage: z.array(z.object({ item: z.string(), page: z.number().nullable() })),
+  reportMentions: z.array(
+    z.object({
+      report: z.enum(REPORT_KINDS),
+      status: z.enum(REPORT_STATUSES),
+      date: z.string().nullable(),
+      page: z.number().nullable(),
+    })
+  ),
 })
 
 const documentSpecificSchemas = {
@@ -84,18 +104,16 @@ const documentSpecificSchemas = {
     ]),
   }),
   bylaws_rules: z.object({
-    rentalAllowed: z.boolean().nullable(),
-    rentalRestrictions: z.string(),
-    rentalCapPercent: z.number().nullable(),
     shortTermRentalAllowed: z.boolean().nullable(),
     petsAllowed: z.boolean().nullable(),
     petRestrictions: z.array(z.string()),
     ageRestrictions: z.string().nullable(),
     renovationApprovalRequired: z.boolean(),
     notableRestrictions: z.array(z.string()),
+    outdatedBylaws: z.array(z.string()),
     enforceability: z.enum(['standard', 'strict', 'unusual']),
   }),
-} satisfies Record<DocumentType, z.ZodType>
+} satisfies Record<DocumentType, z.ZodObject>
 
 /** The schema Claude's reply must match. The route adds analyzedAt and omittedPages. */
 export function getReplySchema(documentType: DocumentType) {
@@ -107,6 +125,6 @@ export function getReplySchema(documentType: DocumentType) {
         recommendation: z.string(),
       })
     ),
-    documentSpecific: documentSpecificSchemas[documentType],
+    documentSpecific: documentSpecificSchemas[documentType].extend(sharedFieldsSchema.shape),
   })
 }

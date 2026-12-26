@@ -16,6 +16,8 @@ export function getAnthropicClient(): Anthropic {
 
 // Reads the document and writes the analysis
 export const ANALYSIS_MODEL = 'claude-sonnet-5-6'
+// Compares a property's analyses with each other. It reads only short notes, not the PDFs.
+export const CROSS_FILE_MODEL = 'claude-sonnet-5-6'
 // Chooses which pages of a long document the analysis needs to see
 export const PAGE_PICKER_MODEL = 'claude-haiku-5-5'
 

@@ -9,6 +9,9 @@ import {
   RiskSeverity,
   StrataDocument,
 } from '@/types'
+import { STATUS_LABELS as ISSUE_STATUS_LABELS, getCurrentCheck } from './cross-file'
+import { buildDocumentChecklist } from './document-checklist'
+import { REPORT_LABELS, describeReportMention, getDocumentFacts, getOutdatedBylaws } from './document-facts'
 import { AnalyzedDocument, buildPropertyReport, getDisclaimer } from './report'
 import { formatDate, formatPageList } from './utils'
 
@@ -109,7 +112,7 @@ function tableSheet(sheet: string, columns: [title: string, width: number][], ro
 
 // ─── Document details ──────────────────────────────────────────────────────
 
-type FieldKind = 'text' | 'money' | 'percent' | 'yesNo' | 'list'
+type FieldKind = 'text' | 'money' | 'yesNo' | 'list'
 
 const DETAIL_FIELDS: Record<DocumentType, [key: string, label: string, kind: FieldKind][]> = {
   meeting_minutes: [
@@ -143,15 +146,13 @@ const DETAIL_FIELDS: Record<DocumentType, [key: string, label: string, kind: Fie
     ['majorExpensesNext10Years', 'Major expense, next 6-10 years', 'list'],
   ],
   bylaws_rules: [
-    ['rentalAllowed', 'Rental allowed', 'yesNo'],
-    ['rentalRestrictions', 'Rental restrictions', 'text'],
-    ['rentalCapPercent', 'Rental cap (% of units)', 'percent'],
     ['shortTermRentalAllowed', 'Short-term rental allowed', 'yesNo'],
     ['petsAllowed', 'Pets allowed', 'yesNo'],
     ['petRestrictions', 'Pet restriction', 'list'],
     ['ageRestrictions', 'Age restrictions', 'text'],
     ['renovationApprovalRequired', 'Renovation approval required', 'yesNo'],
     ['notableRestrictions', 'Notable restriction', 'list'],
+    ['outdatedBylaws', 'Bylaw no longer valid under BC law', 'list'],
     ['enforceability', 'Enforceability', 'text'],
   ],
 }
@@ -175,10 +176,14 @@ function listItemCells(item: unknown): Row {
 
 function detailRows(doc: AnalyzedDocument): Row[] {
   const rows: Row[] = []
+  const specific = doc.analysis.documentSpecific
+  const addRow = (label: string, ...cells: Row) =>
+    rows.push([text(doc.name), text(DOCUMENT_TYPE_LABELS[doc.documentType]), text(label), ...cells])
+
   for (const [key, label, kind] of DETAIL_FIELDS[doc.documentType]) {
-    const value = doc.analysis.documentSpecific[key]
-    const add = (...cells: Row) =>
-      rows.push([text(doc.name), text(DOCUMENT_TYPE_LABELS[doc.documentType]), text(label), ...cells])
+    const value =
+      key === 'outdatedBylaws' ? getOutdatedBylaws(specific) : specific[key]
+    const add = (...cells: Row) => addRow(label, ...cells)
 
     if (kind === 'list') {
       const items = Array.isArray(value) ? value : []
@@ -190,10 +195,24 @@ function detailRows(doc: AnalyzedDocument): Row[] {
       add(null, null, amountCell(value))
     } else if (kind === 'yesNo') {
       add(text(value === true ? 'Yes' : value === false ? 'No' : String(value)), null, null)
-    } else if (kind === 'percent') {
-      add(text(`${String(value)}%`), null, null)
     } else {
       add(text(capitalize(String(value).replace(/_/g, ' '))), null, null)
+    }
+  }
+
+  // Null for documents analyzed before these were collected
+  const facts = getDocumentFacts(specific)
+  if (facts) {
+    const onPage = (page?: number) => (page ? ` (page ${page})` : '')
+    addRow('Document date', text(facts.documentDate ?? 'Not stated'), null, null)
+    for (const { item, amount, page } of facts.insurance) {
+      addRow('Insurance', text(item + onPage(page)), null, amount ? text(amount, { align: 'right' }) : null)
+    }
+    for (const { item, page } of facts.parkingStorage) {
+      addRow('Parking and storage', text(item + onPage(page)), null, null)
+    }
+    for (const mention of facts.reports) {
+      addRow(REPORT_LABELS[mention.report], text(describeReportMention(mention) + onPage(mention.page)), null, null)
     }
   }
   return rows
@@ -223,6 +242,7 @@ export function buildReportSheets(
   exportedAt: Date = new Date()
 ): ReportSheet[] {
   const { analyzedDocs, risks, score, rating, minutes } = buildPropertyReport(documents)
+  const crossFileCheck = getCurrentCheck(property, analyzedDocs)
   const label = (value: string) => text(value, { fontWeight: 'bold' })
   const countRisks = (severity: RiskSeverity) => risks.filter((r) => r.severity === severity).length
 
@@ -265,6 +285,39 @@ export function buildReportSheets(
             )
           )
         : []),
+      ...(crossFileCheck
+        ? section(
+            'Seen in more than one document',
+            ['Issue', 'File', 'Severity', 'Page', 'Details'],
+            crossFileCheck.issues.flatMap((issue): Row[] => [
+              [
+                text(issue.title, { fontWeight: 'bold' }),
+                text(ISSUE_STATUS_LABELS[issue.status]),
+                severityCell(issue.severity),
+                null,
+                text(`${issue.summary}\nRecommendation: ${issue.recommendation}`),
+              ],
+              ...issue.mentions.map((mention): Row => [
+                null,
+                text(mention.docName),
+                null,
+                mention.page ? number(mention.page) : null,
+                text(mention.text),
+              ]),
+            ])
+          )
+        : []),
+      ...section(
+        'Missing or outdated documents',
+        ['Document', 'Status', ' ', ' ', 'Details'],
+        buildDocumentChecklist(analyzedDocs, exportedAt).map((item) => [
+          text(item.title, { fontWeight: 'bold' }),
+          text(capitalize(item.status)),
+          null,
+          null,
+          text(item.detail),
+        ])
+      ),
       ...section(
         'Files',
         ['File', 'Document type', 'Health score', 'Rating', 'Summary'],

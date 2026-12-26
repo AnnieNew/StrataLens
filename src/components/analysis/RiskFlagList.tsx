@@ -1,6 +1,6 @@
 import { RiskFlag, RiskSeverity, RiskCategory, RISK_CATEGORY_LABELS } from '@/types'
 import { Badge } from '@/components/ui/Badge'
-import { AlertTriangle, DollarSign, Scale, Wrench, Building2, FileText, HelpCircle } from 'lucide-react'
+import { AlertTriangle, DollarSign, Scale, Wrench, Building2, FileText, HelpCircle, Umbrella, Car } from 'lucide-react'
 
 const SEVERITY_ORDER: RiskSeverity[] = ['critical', 'high', 'medium', 'low']
 
@@ -11,6 +11,8 @@ const categoryIcons: Record<RiskCategory, React.ReactNode> = {
   financial_health: <DollarSign className="w-4 h-4" />,
   bylaw_restriction: <FileText className="w-4 h-4" />,
   governance: <Building2 className="w-4 h-4" />,
+  insurance: <Umbrella className="w-4 h-4" />,
+  parking_storage: <Car className="w-4 h-4" />,
   other: <HelpCircle className="w-4 h-4" />,
 }
 
