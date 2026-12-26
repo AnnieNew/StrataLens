@@ -85,3 +85,13 @@ export const DOCUMENT_TYPE_DESCRIPTIONS: Record<DocumentType, string> = {
   depreciation_report: 'Long-term maintenance plans and cost projections',
   bylaws_rules: 'Strata bylaws, rental restrictions, pet policies, renovation rules',
 }
+
+export const RISK_CATEGORY_LABELS: Record<RiskCategory, string> = {
+  special_levy: 'Special Levy',
+  litigation: 'Litigation',
+  deferred_maintenance: 'Deferred Maintenance',
+  financial_health: 'Financial Health',
+  bylaw_restriction: 'Bylaw Restriction',
+  governance: 'Governance',
+  other: 'Other',
+}

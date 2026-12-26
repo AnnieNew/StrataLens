@@ -1,17 +1,19 @@
 'use client'
 
 import { useParams } from 'next/navigation'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useProperty } from '@/hooks/useProperties'
 import { useDocuments } from '@/hooks/useDocuments'
 import { HealthScoreGauge } from '@/components/analysis/HealthScoreGauge'
 import { RiskFlagList } from '@/components/analysis/RiskFlagList'
 import { DocumentTypeView } from '@/components/analysis/DocumentTypeView'
 import { Button } from '@/components/ui/Button'
-import { DOCUMENT_TYPE_LABELS, RiskFlag } from '@/types'
+import { DOCUMENT_TYPE_LABELS } from '@/types'
 import { formatDate, formatDateTime } from '@/lib/utils'
+import { buildPropertyReport, getDisclaimer } from '@/lib/report'
+import { downloadExcelReport } from '@/lib/excel-export'
 import Link from 'next/link'
-import { ChevronLeft, Printer, Link2, Building2, CheckCircle } from 'lucide-react'
+import { ChevronLeft, Printer, Link2, FileSpreadsheet, Building2, CheckCircle } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
 
 export default function ReportPage() {
@@ -21,29 +23,29 @@ export default function ReportPage() {
   const { documents } = useDocuments(propertyId)
   const { toast } = useToast()
   const printRef = useRef<HTMLDivElement>(null)
+  const [exporting, setExporting] = useState(false)
 
-  const completedDocs = documents.filter((d) => d.status === 'complete' && d.analysis)
-
-  const allRisks: (RiskFlag & { docName: string })[] = completedDocs.flatMap((doc) =>
-    (doc.analysis?.riskFlags ?? []).map((f) => ({ ...f, docName: doc.name }))
-  )
-  const sortedRisks = allRisks.sort((a, b) => {
-    const order = ['critical', 'high', 'medium', 'low']
-    return order.indexOf(a.severity) - order.indexOf(b.severity)
-  })
-
-  const avgScore =
-    completedDocs.length > 0
-      ? Math.round(completedDocs.reduce((s, d) => s + (d.analysis?.healthScore ?? 0), 0) / completedDocs.length)
-      : 0
-
-  const overallRating = avgScore >= 70 ? 'good' : avgScore >= 50 ? 'moderate' : avgScore >= 30 ? 'poor' : 'critical'
+  const { analyzedDocs, risks, score, rating } = buildPropertyReport(documents)
 
   const handlePrint = () => window.print()
 
   const handleCopyLink = async () => {
     await navigator.clipboard.writeText(window.location.href)
     toast('success', 'Report link copied to clipboard')
+  }
+
+  const handleExport = async () => {
+    if (!property) return
+    setExporting(true)
+    try {
+      await downloadExcelReport(property, documents)
+      toast('success', 'Excel report downloaded')
+    } catch (err) {
+      console.error('Excel export failed', err)
+      toast('error', 'Could not create the Excel file. Please try again.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   if (!property) {
@@ -55,7 +57,7 @@ export default function ReportPage() {
     )
   }
 
-  if (completedDocs.length === 0) {
+  if (analyzedDocs.length === 0) {
     return (
       <div className="text-center py-20">
         <p className="text-gray-500">No analyzed documents found for this property.</p>
@@ -81,6 +83,10 @@ export default function ReportPage() {
           <Button variant="secondary" onClick={handleCopyLink} size="sm">
             <Link2 className="w-4 h-4" />
             Copy Link
+          </Button>
+          <Button variant="secondary" onClick={handleExport} loading={exporting} size="sm">
+            {!exporting && <FileSpreadsheet className="w-4 h-4" />}
+            Export to Excel
           </Button>
           <Button onClick={handlePrint} size="sm">
             <Printer className="w-4 h-4" />
@@ -108,7 +114,7 @@ export default function ReportPage() {
           <div className="flex items-center gap-4 text-blue-200 text-sm">
             <span>Generated: {formatDate(new Date().toISOString())}</span>
             <span>·</span>
-            <span>{completedDocs.length} document{completedDocs.length !== 1 ? 's' : ''} analyzed</span>
+            <span>{analyzedDocs.length} document{analyzedDocs.length !== 1 ? 's' : ''} analyzed</span>
           </div>
         </div>
 
@@ -119,18 +125,18 @@ export default function ReportPage() {
               Overall Assessment
             </h2>
             <div className="flex items-center gap-8">
-              <HealthScoreGauge score={avgScore} rating={overallRating as 'critical' | 'poor' | 'moderate' | 'good' | 'excellent'} size="lg" />
+              <HealthScoreGauge score={score} rating={rating} size="lg" />
               <div>
                 <p className="text-gray-600 text-sm mb-3">
-                  Based on {completedDocs.length} analyzed document{completedDocs.length !== 1 ? 's' : ''} across this strata property.
+                  Based on {analyzedDocs.length} analyzed document{analyzedDocs.length !== 1 ? 's' : ''} across this strata property.
                 </p>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-gray-50 rounded-lg p-3">
-                    <div className="text-xl font-bold text-gray-900">{allRisks.filter(r => r.severity === 'critical').length}</div>
+                    <div className="text-xl font-bold text-gray-900">{risks.filter(r => r.severity === 'critical').length}</div>
                     <div className="text-xs text-red-600 font-medium">Critical Risks</div>
                   </div>
                   <div className="bg-gray-50 rounded-lg p-3">
-                    <div className="text-xl font-bold text-gray-900">{allRisks.filter(r => r.severity === 'high').length}</div>
+                    <div className="text-xl font-bold text-gray-900">{risks.filter(r => r.severity === 'high').length}</div>
                     <div className="text-xs text-orange-600 font-medium">High Risks</div>
                   </div>
                 </div>
@@ -139,13 +145,13 @@ export default function ReportPage() {
           </section>
 
           {/* Consolidated Risk Matrix */}
-          {sortedRisks.length > 0 && (
+          {risks.length > 0 && (
             <section className="report-section">
               <h2 className="text-xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">
-                Risk Summary ({sortedRisks.length} total)
+                Risk Summary ({risks.length} total)
               </h2>
               <div className="space-y-2">
-                {sortedRisks.slice(0, 20).map((risk, i) => (
+                {risks.slice(0, 20).map((risk, i) => (
                   <div key={i} className={`p-3 rounded-lg border text-sm ${
                     risk.severity === 'critical' ? 'bg-red-50 border-red-200' :
                     risk.severity === 'high' ? 'bg-orange-50 border-orange-200' :
@@ -174,32 +180,32 @@ export default function ReportPage() {
           )}
 
           {/* Per-document sections */}
-          {completedDocs.map((doc, index) => (
+          {analyzedDocs.map((doc, index) => (
             <section key={doc.id} className={`report-section ${index > 0 ? 'report-page-break' : ''}`}>
               <h2 className="text-xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">
                 {doc.name}
               </h2>
               <div className="text-sm text-gray-500 mb-4">
-                {DOCUMENT_TYPE_LABELS[doc.documentType]} · Analyzed {formatDateTime(doc.analysis!.analyzedAt)}
+                {DOCUMENT_TYPE_LABELS[doc.documentType]} · Analyzed {formatDateTime(doc.analysis.analyzedAt)}
               </div>
 
               <div className="flex items-start gap-6 mb-6">
-                <HealthScoreGauge score={doc.analysis!.healthScore} rating={doc.analysis!.healthRating} size="md" />
-                <p className="text-gray-600 text-sm leading-relaxed flex-1">{doc.analysis!.executiveSummary}</p>
+                <HealthScoreGauge score={doc.analysis.healthScore} rating={doc.analysis.healthRating} size="md" />
+                <p className="text-gray-600 text-sm leading-relaxed flex-1">{doc.analysis.executiveSummary}</p>
               </div>
 
-              {doc.analysis!.riskFlags.length > 0 && (
+              {doc.analysis.riskFlags.length > 0 && (
                 <div className="mb-6">
                   <h3 className="text-base font-semibold text-gray-800 mb-3">Risk Flags</h3>
-                  <RiskFlagList flags={doc.analysis!.riskFlags} compact />
+                  <RiskFlagList flags={doc.analysis.riskFlags} compact />
                 </div>
               )}
 
-              {doc.analysis!.keyFindings.length > 0 && (
+              {doc.analysis.keyFindings.length > 0 && (
                 <div className="mb-6">
                   <h3 className="text-base font-semibold text-gray-800 mb-3">Key Findings</h3>
                   <ul className="space-y-1">
-                    {doc.analysis!.keyFindings.map((finding, i) => (
+                    {doc.analysis.keyFindings.map((finding, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
                         <span className="text-blue-400 mt-0.5">›</span>
                         {finding}
@@ -209,11 +215,11 @@ export default function ReportPage() {
                 </div>
               )}
 
-              {doc.analysis!.recommendedActions.length > 0 && (
+              {doc.analysis.recommendedActions.length > 0 && (
                 <div className="mb-6">
                   <h3 className="text-base font-semibold text-gray-800 mb-3">Recommended Actions</h3>
                   <ul className="space-y-1">
-                    {doc.analysis!.recommendedActions.map((action, i) => (
+                    {doc.analysis.recommendedActions.map((action, i) => (
                       <li key={i} className="flex items-start gap-2 text-sm text-blue-800">
                         <CheckCircle className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
                         {action}
@@ -227,7 +233,7 @@ export default function ReportPage() {
                 <h3 className="text-base font-semibold text-gray-800 mb-3">Document Details</h3>
                 <DocumentTypeView
                   documentType={doc.documentType}
-                  documentSpecific={doc.analysis!.documentSpecific as Record<string, unknown>}
+                  documentSpecific={doc.analysis.documentSpecific as Record<string, unknown>}
                 />
               </div>
             </section>
@@ -236,10 +242,7 @@ export default function ReportPage() {
           {/* Disclaimer */}
           <footer className="pt-6 border-t border-gray-200">
             <p className="text-xs text-gray-400 leading-relaxed">
-              This report was generated by StrataLens using AI analysis on {formatDate(new Date().toISOString())}.
-              It is for informational purposes only and does not constitute legal, financial, or professional real estate advice.
-              Buyers and sellers should review all strata documents with a qualified strata manager, lawyer, or real estate professional
-              before making any purchasing decisions. AI analysis may not capture all relevant information.
+              {getDisclaimer(formatDate(new Date().toISOString()))}
             </p>
             <p className="text-xs text-gray-400 mt-2">
               Generated by StrataLens · Powered by Claude AI

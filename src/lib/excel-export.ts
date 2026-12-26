@@ -1,0 +1,366 @@
+import type { Cell, CellObject, Row } from 'write-excel-file/browser'
+import {
+  DOCUMENT_TYPE_LABELS,
+  DocumentStatus,
+  DocumentType,
+  Property,
+  RISK_CATEGORY_LABELS,
+  RiskSeverity,
+  StrataDocument,
+} from '@/types'
+import { AnalyzedDocument, buildPropertyReport, getDisclaimer } from './report'
+import { formatDate, formatPageList } from './utils'
+
+interface CellPosition {
+  row: number
+  column: number
+}
+
+export interface ReportSheet {
+  sheet: string
+  data: Row[]
+  columns: { width: number }[]
+  stickyRowsCount?: number
+  autoFilter?: { from: CellPosition; to: CellPosition }
+  orientation: 'landscape'
+}
+
+const MAX_CELL_LENGTH = 32_767 // Excel refuses to open longer cells
+const DATE_FORMAT = 'yyyy-mm-dd hh:mm'
+const MONEY_FORMAT = '$#,##0;-$#,##0'
+
+const STATUS_LABELS: Record<DocumentStatus, string> = {
+  uploading: 'In progress',
+  parsing: 'In progress',
+  analyzing: 'In progress',
+  complete: 'Analyzed',
+  error: 'Failed',
+}
+
+const SEVERITY_COLORS: Record<RiskSeverity, string> = {
+  critical: '#FECACA',
+  high: '#FED7AA',
+  medium: '#FEF08A',
+  low: '#DBEAFE',
+}
+
+// ─── Cells ─────────────────────────────────────────────────────────────────
+
+function text(value: string, style: Partial<CellObject> = {}): Cell {
+  // Control characters, which PDF text can contain, are not valid in an xlsx file
+  // eslint-disable-next-line no-control-regex
+  const clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+  if (!clean) return null
+  return {
+    value: clean.slice(0, MAX_CELL_LENGTH),
+    type: String,
+    wrap: true,
+    alignVertical: 'top',
+    ...style,
+  } as Cell
+}
+
+/** Left-aligned, so that short numbers don't run into the text column beside them */
+function number(value: number, format?: string): Cell {
+  return { value, type: Number, format, alignVertical: 'top', align: 'left' }
+}
+
+function money(value: number): Cell {
+  return { value, type: Number, format: MONEY_FORMAT, alignVertical: 'top', align: 'right' }
+}
+
+function date(iso: string | undefined): Cell {
+  if (!iso) return null
+  const d = new Date(iso)
+  // Excel dates have no time zone and are written as UTC, so shift to show the user's local time
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+  return { value: local, type: Date, format: DATE_FORMAT, alignVertical: 'top', align: 'left' }
+}
+
+function headerRow(...titles: string[]): Row {
+  return titles.map((title) =>
+    text(title, { fontWeight: 'bold', textColor: '#FFFFFF', backgroundColor: '#1D4ED8' })
+  )
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
+/** A sheet that is one table: frozen header row with filter buttons */
+function tableSheet(sheet: string, columns: [title: string, width: number][], rows: Row[]): ReportSheet {
+  return {
+    sheet,
+    data: [headerRow(...columns.map(([title]) => title)), ...rows],
+    columns: columns.map(([, width]) => ({ width })),
+    stickyRowsCount: 1,
+    // `autoFilter: true` only works for sheets made from objects, so give the range
+    autoFilter: { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: columns.length } },
+    orientation: 'landscape',
+  }
+}
+
+// ─── Document details ──────────────────────────────────────────────────────
+
+type FieldKind = 'text' | 'money' | 'percent' | 'yesNo' | 'list'
+
+const DETAIL_FIELDS: Record<DocumentType, [key: string, label: string, kind: FieldKind][]> = {
+  meeting_minutes: [
+    ['meetingType', 'Meeting type', 'text'],
+    ['attendanceIssues', 'Attendance issues', 'yesNo'],
+    ['litigationMentions', 'Litigation mention', 'list'],
+    ['upcomingLevies', 'Upcoming special levy', 'list'],
+    ['deferredItems', 'Deferred maintenance', 'list'],
+    ['byLawAmendments', 'Bylaw amendment', 'list'],
+  ],
+  financial_statements: [
+    ['fiscalYear', 'Fiscal year', 'text'],
+    ['crfBalance', 'CRF balance', 'money'],
+    ['operatingFundBalance', 'Operating fund', 'money'],
+    ['totalAnnualBudget', 'Total annual budget', 'money'],
+    ['monthlyStrataFee', 'Monthly strata fee', 'money'],
+    ['arrearsAmount', 'Arrears', 'money'],
+    ['crfAdequacy', 'CRF adequacy', 'text'],
+    ['specialLevies', 'Special levy', 'list'],
+  ],
+  depreciation_report: [
+    ['reportYear', 'Report year', 'text'],
+    ['fullyFundedAmount', 'Fully funded amount', 'money'],
+    ['currentCrfBalance', 'Current CRF balance', 'money'],
+    ['projectedShortfall', 'Projected shortfall (negative means surplus)', 'money'],
+    ['recommendedAnnualContribution', 'Recommended annual contribution', 'money'],
+    ['currentAnnualContribution', 'Current annual contribution', 'money'],
+    ['fundingStatus', 'Funding status', 'text'],
+    ['criticalComponents', 'Critical component', 'list'],
+    ['majorExpensesNext5Years', 'Major expense, next 5 years', 'list'],
+    ['majorExpensesNext10Years', 'Major expense, next 6-10 years', 'list'],
+  ],
+  bylaws_rules: [
+    ['rentalAllowed', 'Rental allowed', 'yesNo'],
+    ['rentalRestrictions', 'Rental restrictions', 'text'],
+    ['rentalCapPercent', 'Rental cap (% of units)', 'percent'],
+    ['shortTermRentalAllowed', 'Short-term rental allowed', 'yesNo'],
+    ['petsAllowed', 'Pets allowed', 'yesNo'],
+    ['petRestrictions', 'Pet restriction', 'list'],
+    ['ageRestrictions', 'Age restrictions', 'text'],
+    ['renovationApprovalRequired', 'Renovation approval required', 'yesNo'],
+    ['notableRestrictions', 'Notable restriction', 'list'],
+    ['enforceability', 'Enforceability', 'text'],
+  ],
+}
+
+/** An amount as a number Excel can add up, or as text when the document gave something like "$5,000-$8,000" */
+function amountCell(value: unknown): Cell {
+  if (typeof value === 'number') return money(value)
+  return value === null || value === undefined ? null : text(String(value), { align: 'right' })
+}
+
+/** The Detail, Year and Amount cells for one item of a list, which is a string or an expense or levy */
+function listItemCells(item: unknown): Row {
+  if (typeof item !== 'object' || item === null) return [text(String(item)), null, null]
+  const obj = item as Record<string, unknown>
+  const name = String(obj.item ?? obj.description ?? '')
+  const detail = obj.status ? `${name} (${String(obj.status)})` : name
+  const year =
+    typeof obj.year === 'number' ? number(obj.year) : obj.year ? text(String(obj.year)) : null
+  return [text(detail), year, amountCell(obj.estimatedCost ?? obj.amount)]
+}
+
+function detailRows(doc: AnalyzedDocument): Row[] {
+  const rows: Row[] = []
+  for (const [key, label, kind] of DETAIL_FIELDS[doc.documentType]) {
+    const value = doc.analysis.documentSpecific[key]
+    const add = (...cells: Row) =>
+      rows.push([text(doc.name), text(DOCUMENT_TYPE_LABELS[doc.documentType]), text(label), ...cells])
+
+    if (kind === 'list') {
+      const items = Array.isArray(value) ? value : []
+      if (items.length === 0) add(text('None found'), null, null)
+      for (const item of items) add(...listItemCells(item))
+    } else if (value === null || value === undefined || value === '') {
+      add(text('Not stated'), null, null)
+    } else if (kind === 'money') {
+      add(null, null, amountCell(value))
+    } else if (kind === 'yesNo') {
+      add(text(value === true ? 'Yes' : value === false ? 'No' : String(value)), null, null)
+    } else if (kind === 'percent') {
+      add(text(`${String(value)}%`), null, null)
+    } else {
+      add(text(capitalize(String(value).replace(/_/g, ' '))), null, null)
+    }
+  }
+  return rows
+}
+
+// ─── Workbook ──────────────────────────────────────────────────────────────
+
+/** Build the sheets of the Excel report: summary, files, risks, findings and actions, details */
+export function buildReportSheets(
+  property: Property,
+  documents: StrataDocument[],
+  exportedAt: Date = new Date()
+): ReportSheet[] {
+  const { analyzedDocs, risks, score, rating } = buildPropertyReport(documents)
+  const label = (value: string) => text(value, { fontWeight: 'bold' })
+  const countRisks = (severity: RiskSeverity) => risks.filter((r) => r.severity === severity).length
+
+  const summary: ReportSheet = {
+    sheet: 'Summary',
+    columns: [{ width: 34 }, { width: 24 }, { width: 14 }, { width: 14 }, { width: 90 }],
+    orientation: 'landscape',
+    data: [
+      [text('StrataLens Analysis Report', { fontWeight: 'bold', fontSize: 16, wrap: false })],
+      [],
+      [label('Property'), text(property.name, { wrap: false })],
+      ...(property.address ? [[label('Address'), text(property.address, { wrap: false })]] : []),
+      [label('Exported'), date(exportedAt.toISOString())],
+      [label('Files analyzed'), text(`${analyzedDocs.length} of ${documents.length}`)],
+      [label('Overall health score (0-100)'), number(score)],
+      [label('Overall rating'), text(capitalize(rating))],
+      ...(['critical', 'high', 'medium', 'low'] as const).map((severity): Row => [
+        label(`${capitalize(severity)} risks`),
+        number(countRisks(severity)),
+      ]),
+      [],
+      headerRow('File', 'Document type', 'Health score', 'Rating', 'Summary'),
+      ...analyzedDocs.map((doc): Row => [
+        text(doc.name),
+        text(DOCUMENT_TYPE_LABELS[doc.documentType]),
+        number(doc.analysis.healthScore),
+        text(capitalize(doc.analysis.healthRating)),
+        text(doc.analysis.executiveSummary),
+      ]),
+      [],
+      // Merged cells do not grow to fit their text, so the height is set here
+      [
+        text(getDisclaimer(formatDate(exportedAt.toISOString())), {
+          columnSpan: 5,
+          height: 48,
+          fontStyle: 'italic',
+          textColor: '#6B7280',
+        }),
+      ],
+    ],
+  }
+
+  const files = tableSheet(
+    'Files',
+    [
+      ['File', 40],
+      ['Status', 13],
+      ['Document type', 22],
+      ['Uploaded', 18],
+      ['Analyzed', 18],
+      ['Size (MB)', 11],
+      ['Health score', 14],
+      ['Rating', 12],
+      ['Risks found', 13],
+      ['Pages not analyzed', 22],
+      ['Note', 50],
+    ],
+    documents.map((doc) => {
+      const analysis = doc.status === 'complete' ? doc.analysis : undefined
+      const omitted = analysis?.omittedPages ?? []
+      return [
+        text(doc.name),
+        text(STATUS_LABELS[doc.status]),
+        // The type is only a placeholder until the file has been analyzed
+        analysis ? text(DOCUMENT_TYPE_LABELS[doc.documentType]) : null,
+        date(doc.uploadedAt),
+        date(analysis?.analyzedAt),
+        number(doc.fileSize / (1024 * 1024), '0.00'),
+        analysis ? number(analysis.healthScore) : null,
+        analysis ? text(capitalize(analysis.healthRating)) : null,
+        analysis ? number(analysis.riskFlags.length) : null,
+        omitted.length > 0 ? text(formatPageList(omitted)) : null,
+        doc.status === 'error'
+          ? text(doc.errorMessage ?? 'Analysis failed')
+          : omitted.length > 0
+          ? text('Some pages looked irrelevant and were left out of the analysis.')
+          : null,
+      ]
+    })
+  )
+
+  const riskSheet = tableSheet(
+    'Risks',
+    [
+      ['Severity', 12],
+      ['Category', 22],
+      ['Risk', 32],
+      ['Description', 60],
+      ['Recommendation', 50],
+      ['File', 32],
+      ['Page', 9],
+      ['Quote from the file', 60],
+    ],
+    risks.map((risk) => [
+      text(capitalize(risk.severity), {
+        fontWeight: 'bold',
+        backgroundColor: SEVERITY_COLORS[risk.severity],
+      }),
+      text(RISK_CATEGORY_LABELS[risk.category]),
+      text(risk.title),
+      text(risk.description),
+      text(risk.recommendation ?? ''),
+      text(risk.docName),
+      risk.sourcePage ? number(risk.sourcePage) : null,
+      text(risk.sourceText ?? ''),
+    ])
+  )
+
+  const findings = tableSheet(
+    'Findings and actions',
+    [
+      ['File', 40],
+      ['Type', 22],
+      ['Text', 110],
+    ],
+    analyzedDocs.flatMap((doc) => [
+      ...doc.analysis.keyFindings.map((f): Row => [text(doc.name), text('Key finding'), text(f)]),
+      ...doc.analysis.recommendedActions.map((a): Row => [
+        text(doc.name),
+        text('Recommended action'),
+        text(a),
+      ]),
+    ])
+  )
+
+  const details = tableSheet(
+    'Document details',
+    [
+      ['File', 40],
+      ['Document type', 22],
+      ['Item', 34],
+      ['Detail', 70],
+      ['Year', 9],
+      ['Amount (CAD)', 18],
+    ],
+    analyzedDocs.flatMap(detailRows)
+  )
+
+  return [summary, files, riskSheet, findings, details]
+}
+
+/** File name for the export, without characters that Windows or macOS reject */
+export function getExportFileName(propertyName: string, exportedAt: Date = new Date()): string {
+  // eslint-disable-next-line no-control-regex
+  const name = propertyName.replace(/[\\/:*?"<>|\u0000-\u001F]+/g, '-').trim().slice(0, 100)
+  const day = [exportedAt.getFullYear(), exportedAt.getMonth() + 1, exportedAt.getDate()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join('-')
+  return `StrataLens - ${name} - ${day}.xlsx`
+}
+
+/** Create the Excel report in the browser and download it */
+export async function downloadExcelReport(
+  property: Property,
+  documents: StrataDocument[]
+): Promise<void> {
+  // Loaded on demand so that the page stays small for people who never export
+  const { default: writeExcelFile } = await import('write-excel-file/browser')
+  const now = new Date()
+  await writeExcelFile(buildReportSheets(property, documents, now)).toFile(
+    getExportFileName(property.name, now)
+  )
+}
