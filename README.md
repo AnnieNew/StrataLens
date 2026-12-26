@@ -97,7 +97,7 @@ Each document goes through three steps, so that Claude only reads what it needs:
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 14 (App Router) + TypeScript |
+| Framework | Next.js 16 (App Router) + TypeScript |
 | Styling | Tailwind CSS |
 | AI | Claude Sonnet 5.6 and Haiku 5.5 via `@anthropic-ai/sdk` |
 | PDF parsing | `unpdf` and `pdf-lib` (server-side) |
