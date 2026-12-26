@@ -4,10 +4,11 @@ import { useParams, useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { useProperty } from '@/hooks/useProperties'
 import { useAnalysis } from '@/hooks/useAnalysis'
+import { useDocuments } from '@/hooks/useDocuments'
+import { AnalysisProgress } from '@/components/upload/AnalysisProgress'
 import { DropZone } from '@/components/upload/DropZone'
 import { Button } from '@/components/ui/Button'
-import { Spinner } from '@/components/ui/Spinner'
-import { createDocument } from '@/lib/storage'
+import { UploadFile } from '@/lib/upload-files'
 import { useToast } from '@/components/ui/Toast'
 import Link from 'next/link'
 import { ChevronLeft, CheckCircle } from 'lucide-react'
@@ -16,14 +17,15 @@ export default function UploadPage() {
   const params = useParams()
   const propertyId = params.propertyId as string
   const { property } = useProperty(propertyId)
-  const { analyze, analyzing, progress } = useAnalysis()
+  const { documents } = useDocuments(propertyId)
+  const { items, analyzing, start, retryFailed, reset } = useAnalysis(
+    propertyId,
+    property?.name ?? ''
+  )
   const { toast } = useToast()
   const router = useRouter()
 
-  const [files, setFiles] = useState<File[]>([])
-  const [completed, setCompleted] = useState(false)
-  const [currentFileName, setCurrentFileName] = useState('')
-  const [currentFileIndex, setCurrentFileIndex] = useState(0)
+  const [files, setFiles] = useState<UploadFile[]>([])
 
   if (!property) {
     return (
@@ -33,38 +35,25 @@ export default function UploadPage() {
     )
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (files.length === 0) return
+  // Documents that shared a name with another upload were saved under their path
+  const analyzed = documents
+    .filter((d) => d.status === 'complete')
+    .map((d) => ({ name: d.name.split('/').at(-1)!, size: d.fileSize }))
 
-    let successCount = 0
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i]
-      setCurrentFileName(file.name)
-      setCurrentFileIndex(i)
+  const failedCount = items.filter((i) => i.status === 'error').length
+  const showResults = () => router.push(`/properties/${propertyId}`)
 
-      const document = createDocument({
-        propertyId,
-        name: file.name,
-        documentType: 'meeting_minutes', // placeholder — overwritten by 'classified' event
-        status: 'uploading',
-        fileSize: file.size,
-      })
-
-      const success = await analyze(document.id, file, property.name)
-      if (success) successCount++
-    }
-
-    if (successCount > 0) {
-      toast('success', `${successCount} document${successCount !== 1 ? 's' : ''} analyzed successfully`)
-      setCompleted(true)
-    } else {
-      toast('error', 'Analysis failed. Check the documents for error details.')
-      router.push(`/properties/${propertyId}`)
-    }
+  const announce = (failed: number) => {
+    if (failed > 0) toast('error', `${failed} document${failed !== 1 ? 's' : ''} could not be analyzed`)
+    else toast('success', 'All documents analyzed')
   }
 
-  if (completed) {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (files.length > 0) announce(await start(files))
+  }
+
+  if (items.length > 0 && !analyzing && failedCount === 0) {
     return (
       <div className="max-w-xl mx-auto text-center py-20">
         <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -72,15 +61,13 @@ export default function UploadPage() {
         </div>
         <h2 className="text-xl font-bold text-gray-900 mb-2">Analysis Complete</h2>
         <p className="text-gray-500 mb-6">
-          {files.length} document{files.length !== 1 ? 's' : ''} analyzed successfully.
+          {items.length} document{items.length !== 1 ? 's' : ''} analyzed successfully.
         </p>
         <div className="flex gap-3 justify-center">
-          <Button variant="secondary" onClick={() => { setFiles([]); setCompleted(false) }}>
+          <Button variant="secondary" onClick={() => { setFiles([]); reset() }}>
             Upload More
           </Button>
-          <Button onClick={() => router.push(`/properties/${propertyId}`)}>
-            View Results
-          </Button>
+          <Button onClick={showResults}>View Results</Button>
         </div>
       </div>
     )
@@ -102,51 +89,53 @@ export default function UploadPage() {
         financial health, and key findings.
       </p>
 
-      <form onSubmit={handleSubmit} className="space-y-8">
-        <div>
-          <h2 className="text-base font-semibold text-gray-900 mb-3">Add Files</h2>
-          <p className="text-sm text-gray-500 mb-3">
-            Document type is detected automatically from the file content.
-          </p>
-          <DropZone files={files} onFilesChange={setFiles} />
-        </div>
-
-        {analyzing && (
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-            <div className="flex items-center gap-3">
-              <Spinner className="text-blue-600" />
-              <div>
-                <p className="text-sm font-medium text-blue-900">
-                  Analyzing {currentFileName}
-                </p>
-                <p className="text-xs text-blue-600 mt-0.5">
-                  {files.length > 1 && `File ${currentFileIndex + 1} of ${files.length} · `}
-                  {progress || 'Processing...'}
-                </p>
-              </div>
-            </div>
-            <p className="text-xs text-blue-600 mt-3">
-              This may take 15–60 seconds per document depending on length and complexity.
+      {items.length > 0 ? (
+        <div className="space-y-6">
+          {analyzing ? (
+            <p className="text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg p-3">
+              Each document can take a minute or more. Keep this tab open until all of them are
+              finished.
             </p>
-          </div>
-        )}
-
-        <div className="flex gap-3">
-          <Link href={`/properties/${propertyId}`} className="flex-1">
-            <Button type="button" variant="secondary" className="w-full" disabled={analyzing}>
-              Cancel
-            </Button>
-          </Link>
-          <Button
-            type="submit"
-            className="flex-1"
-            disabled={files.length === 0 || analyzing}
-            loading={analyzing}
-          >
-            {analyzing ? 'Analyzing...' : `Analyze ${files.length > 0 ? files.length : ''} Document${files.length !== 1 ? 's' : ''}`}
-          </Button>
+          ) : (
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+              {items.length - failedCount} of {items.length} documents analyzed. {failedCount} failed
+              and can be tried again.
+            </p>
+          )}
+          {!analyzing && (
+            <div className="flex gap-3">
+              <Button variant="secondary" className="flex-1" onClick={showResults}>
+                View Results
+              </Button>
+              <Button className="flex-1" onClick={async () => announce(await retryFailed())}>
+                Retry {failedCount} Failed
+              </Button>
+            </div>
+          )}
+          <AnalysisProgress items={items} />
         </div>
-      </form>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-8">
+          <div>
+            <h2 className="text-base font-semibold text-gray-900 mb-3">Add Files</h2>
+            <p className="text-sm text-gray-500 mb-3">
+              Document type is detected automatically from the file content.
+            </p>
+            <DropZone files={files} onFilesChange={setFiles} analyzed={analyzed} />
+          </div>
+
+          <div className="flex gap-3">
+            <Link href={`/properties/${propertyId}`} className="flex-1">
+              <Button type="button" variant="secondary" className="w-full">
+                Cancel
+              </Button>
+            </Link>
+            <Button type="submit" className="flex-1" disabled={files.length === 0}>
+              {`Analyze ${files.length > 0 ? files.length : ''} Document${files.length !== 1 ? 's' : ''}`}
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }

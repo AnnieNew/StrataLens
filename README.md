@@ -30,14 +30,15 @@ Open [http://localhost:3000](http://localhost:3000).
 - All data stored in browser `localStorage` — no account or login required
 
 ### 2. PDF Upload & Parsing
-- Drag-and-drop or file-picker upload; PDF only, 50 MB limit
+- Drag-and-drop or picker upload of files or a whole folder, subfolders included; PDF only, 50 MB limit per file
 - Duplicate file detection (same filename per property)
 - User selects document type before upload:
   - Meeting Minutes
   - Financial Statements
   - Depreciation Report
   - Bylaws & Rules
-- Multiple files can be uploaded and analyzed in one session
+- Multiple files can be uploaded and analyzed in one session, three at a time; failed files can be retried
+- Files already analyzed for the property (same name and size) are skipped, so a folder can be added again when it has new files
 - Upload progress tracked per file; status shown as uploading → analyzing → complete / error
 
 ### 3. AI Analysis (Claude)
