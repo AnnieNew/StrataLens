@@ -24,6 +24,8 @@ export interface RiskFlag {
   title: string
   description: string
   sourceText?: string
+  /** Page of the uploaded PDF the quote is on, counting from 1 */
+  sourcePage?: number | null
   recommendation?: string
 }
 
@@ -36,6 +38,8 @@ export interface AnalysisResult {
   documentSpecific: Record<string, unknown>
   recommendedActions: string[]
   analyzedAt: string
+  /** Pages of a long document that were judged not relevant and left out of the analysis */
+  omittedPages?: number[]
 }
 
 export interface StrataDocument {

@@ -40,16 +40,16 @@ Open [http://localhost:3000](http://localhost:3000).
 - Multiple files can be uploaded and analyzed in one session
 - Upload progress tracked per file; status shown as uploading → analyzing → complete / error
 
-### 3. AI Analysis (Claude claude-sonnet-4-6)
-- Each document is sent to the Claude API and analyzed according to its type
-- **Hybrid PDF strategy:**
-  - Short PDFs (≤20 estimated pages): sent as native Claude PDF document blocks (base64) — preserves layout, handles scanned PDFs
-  - Long PDFs (>20 pages): text extracted with `unpdf`, then pre-processed before sending
-- **Text pre-processing pipeline** (large docs only):
-  - Cleans noise: strips page numbers, repeated headers, excess whitespace
-  - Extracts relevant sections: scores lines by document-type keywords; keeps ±10-line windows around matches + document header; inserts `[...]` markers for omitted gaps
-  - Hard cap at 80k characters (~20k tokens) to control cost and latency
-- **Timeout handling:** 90-second client-side abort + 80-second server-side Claude API timeout; stuck analyses surface a clear error instead of spinning indefinitely
+### 3. AI Analysis (Claude)
+Each document goes through three steps, so that Claude only reads what it needs:
+
+1. **Extract the text (no AI):** `unpdf` reads the text of every page. Pages without usable text (scans, photos) and pages that look like tables (up to 20 per document) are sent as original PDF pages, because plain text would lose their content or columns. Everything else is sent as text.
+2. **Pick the relevant pages (`claude-haiku-5-5`):** only for documents over 80,000 characters (roughly 40 pages). Haiku returns page numbers and never rewrites anything. The first two pages and all scans are always kept. If this step fails, every page is kept. Skipped pages are listed on the analysis page.
+3. **Analyze (`claude-sonnet-5-6`):** reads the chosen pages word for word, tagged with their page numbers, and returns the analysis. Risk flags quote the document and give the page.
+
+- If text extraction fails, the whole PDF is sent.
+- **Timeouts:** 30 seconds to pick pages, 130 seconds to analyze, 175 seconds overall in the browser
+- Token use for each step is written to the server log (`[analyze] ...`)
 - Structured JSON output validated with Zod before saving
 
 #### Analysis output per document
@@ -58,7 +58,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Health Score | 0–100 numeric score |
 | Health Rating | critical / poor / moderate / good / excellent |
 | Executive Summary | 2–4 sentence overview |
-| Risk Flags | Severity (critical/high/medium/low) + category + description + source quote + recommendation |
+| Risk Flags | Severity (critical/high/medium/low) + category + description + source quote with page number + recommendation |
 | Key Findings | Bullet list of the most important facts |
 | Document-Specific Data | Type-specific structured fields (see below) |
 | Recommended Actions | Prioritized action items for the agent/buyer |
@@ -99,8 +99,8 @@ Open [http://localhost:3000](http://localhost:3000).
 |---|---|
 | Framework | Next.js 14 (App Router) + TypeScript |
 | Styling | Tailwind CSS |
-| AI | Anthropic Claude claude-sonnet-4-6 via `@anthropic-ai/sdk` |
-| PDF parsing | `unpdf` (server-side) |
+| AI | Claude Sonnet 5.6 and Haiku 5.5 via `@anthropic-ai/sdk` |
+| PDF parsing | `unpdf` and `pdf-lib` (server-side) |
 | Storage | Browser `localStorage` (no database) |
 | Print | `react-to-print` |
 | Schema validation | Zod |
@@ -134,11 +134,13 @@ src/
 │   └── useAnalysis.ts                        # Streaming analysis + timeout handling
 └── lib/
     ├── storage.ts                            # localStorage CRUD
-    ├── pdf-parser.ts                         # Text extraction + base64 encoding
-    ├── text-processor.ts                     # Clean + keyword-filter extracted text
+    ├── pdf-parser.ts                         # Text extraction, page copying, base64 encoding
+    ├── text-processor.ts                     # Clean text; spot scans and tables
+    ├── page-selector.ts                      # Haiku picks pages of long documents
+    ├── document-content.ts                   # Builds the text + PDF pages sent to Claude
     ├── claude.ts                             # Anthropic client singleton
     ├── prompts.ts                            # Document-type-specific analysis prompts
-    ├── analysis-schema.ts                    # Zod schema for AI output
+    ├── analysis-schema.ts                    # Zod schemas for AI output
     └── utils.ts                              # Helpers (cn, formatDate, formatFileSize…)
 ```
 

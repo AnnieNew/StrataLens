@@ -85,6 +85,7 @@ export function RiskFlagList({ flags, compact = false }: RiskFlagListProps) {
               {!compact && flag.sourceText && (
                 <blockquote className="mt-2 text-xs text-gray-500 italic border-l-2 border-gray-300 pl-2">
                   &ldquo;{flag.sourceText}&rdquo;
+                  {flag.sourcePage ? <span className="not-italic"> (page {flag.sourcePage})</span> : null}
                 </blockquote>
               )}
               {!compact && flag.recommendation && (

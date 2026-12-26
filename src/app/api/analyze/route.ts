@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAnthropicClient, CLAUDE_MODEL, MAX_TOKENS, PDF_NATIVE_PAGE_THRESHOLD } from '@/lib/claude'
-import { getSystemPrompt, getUserPrompt } from '@/lib/prompts'
-import { extractPdfText, arrayBufferToBase64 } from '@/lib/pdf-parser'
-import { preprocessText } from '@/lib/text-processor'
+import Anthropic from '@anthropic-ai/sdk'
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
+import {
+  ANALYSIS_MAX_TOKENS,
+  ANALYSIS_MODEL,
+  ANALYSIS_TIMEOUT_MS,
+  getAnthropicClient,
+  logUsage,
+  readJsonReply,
+} from '@/lib/claude'
+import { getReplySchema } from '@/lib/analysis-schema'
+import { buildNativePdfContent, buildPageContent } from '@/lib/document-content'
 import { classifyDocument } from '@/lib/document-classifier'
+import { LONG_DOCUMENT_CHARS, allPages, selectPages } from '@/lib/page-selector'
+import { extractPdfPages } from '@/lib/pdf-parser'
+import { getSystemPrompt, getUserPrompt } from '@/lib/prompts'
+import { formatPageList } from '@/lib/utils'
+import { AnalysisResult } from '@/types'
 
-export const maxDuration = 120 // 2 minutes
+export const maxDuration = 180 // 3 minutes
 
 function sendEvent(
   controller: ReadableStreamDefaultController,
@@ -33,140 +46,87 @@ export async function POST(request: NextRequest) {
 
         sendEvent(controller, encoder, { type: 'progress', message: 'Reading PDF...' })
 
-        // Reused for text extraction and base64 encoding; extractPdfText works on its own copy.
+        // Reused for text extraction and base64 encoding; extractPdfPages works on its own copy.
         const buffer = Buffer.from(await file.arrayBuffer())
 
-        // Extract text for classification + analysis path decision
-        let useNativePdf = true
-        let extractedText = ''
-        let textWasFiltered = false
-        let rawText = ''
-
+        sendEvent(controller, encoder, { type: 'progress', message: 'Extracting text...' })
+        let pages: string[] = []
         try {
-          sendEvent(controller, encoder, { type: 'progress', message: 'Extracting text...' })
-          rawText = await extractPdfText(buffer)
-
-          if (rawText.length < 500) {
-            useNativePdf = true
-          } else {
-            const estimatedPages = Math.ceil(rawText.length / 2000)
-            useNativePdf = estimatedPages <= PDF_NATIVE_PAGE_THRESHOLD
-
-            if (!useNativePdf) {
-              sendEvent(controller, encoder, { type: 'progress', message: 'Pre-processing text...' })
-              const processed = preprocessText(rawText, 'meeting_minutes') // placeholder; will be replaced after classification
-              extractedText = processed.text
-              textWasFiltered = processed.wasFiltered
-            }
-          }
+          pages = await extractPdfPages(buffer)
         } catch (err) {
           console.error('PDF text extraction failed, falling back to native PDF:', err)
-          useNativePdf = true
         }
+        const rawText = pages.join('\n')
 
         // Classify document type from filename + text sample
         sendEvent(controller, encoder, { type: 'progress', message: 'Detecting document type...' })
-        const textSample = (rawText || extractedText).slice(0, 3000)
-        const { documentType, confidence } = classifyDocument(file.name, textSample)
+        const { documentType, confidence } = classifyDocument(file.name, rawText.slice(0, 3000))
         sendEvent(controller, encoder, { type: 'classified', documentType, confidence })
 
-        // Re-run pre-processing with the correct document type if we used text extraction
-        if (!useNativePdf && rawText.length >= 500) {
-          const processed = preprocessText(rawText, documentType)
-          extractedText = processed.text
-          textWasFiltered = processed.wasFiltered
-        }
-
-        sendEvent(controller, encoder, {
-          type: 'progress',
-          message: useNativePdf
-            ? 'Sending to Claude (native PDF)...'
-            : textWasFiltered
-            ? 'Sending to Claude (filtered text)...'
-            : 'Sending to Claude (full text)...',
-        })
-
         const anthropic = getAnthropicClient()
-        const systemPrompt = getSystemPrompt()
-        const userPrompt = getUserPrompt(documentType)
 
-        const filteringNote = textWasFiltered
-          ? '\nNote: This document was large. Sections irrelevant to this document type were omitted and replaced with [...] markers. The full document content is preserved for all sections relevant to the analysis.\n'
-          : ''
-
-        const contextNote = `\nProperty context: ${propertyName}\nDocument filename: ${file.name}${filteringNote}\n\nNow analyze the document and return JSON:\n`
-
-        let messageContent: Parameters<typeof anthropic.messages.create>[0]['messages'][0]['content']
-
-        if (useNativePdf) {
-          const base64Pdf = arrayBufferToBase64(buffer)
-          messageContent = [
-            {
-              type: 'document' as const,
-              source: {
-                type: 'base64' as const,
-                media_type: 'application/pdf' as const,
-                data: base64Pdf,
-              },
-            },
-            {
-              type: 'text' as const,
-              text: userPrompt + contextNote,
-            },
-          ]
-        } else {
-          messageContent = [
-            {
-              type: 'text' as const,
-              text: `Document text content:\n\n${extractedText}\n\n---\n\n${userPrompt}${contextNote}`,
-            },
-          ]
+        let selected = allPages(pages)
+        if (rawText.length > LONG_DOCUMENT_CHARS) {
+          sendEvent(controller, encoder, { type: 'progress', message: 'Finding the relevant pages...' })
+          selected = await selectPages(anthropic, pages)
         }
+        const selectedSet = new Set(selected)
+        const omittedPages = allPages(pages).filter((n) => !selectedSet.has(n))
+
+        const documentContent =
+          pages.length > 0
+            ? await buildPageContent(buffer, pages, selected)
+            : buildNativePdfContent(buffer)
+
+        const omittedNote =
+          omittedPages.length > 0
+            ? `\nNote: this is a ${pages.length}-page document. Pages ${formatPageList(omittedPages)} looked irrelevant and were left out. Do not treat their absence as a problem with the document.`
+            : ''
+
+        const contextNote = `\n\nProperty context: ${propertyName}\nDocument filename: ${file.name}${omittedNote}`
 
         sendEvent(controller, encoder, { type: 'progress', message: 'Running AI analysis...' })
 
+        const replySchema = getReplySchema(documentType)
         const response = await anthropic.messages.create(
           {
-            model: CLAUDE_MODEL,
-            max_tokens: MAX_TOKENS,
-            system: systemPrompt,
+            model: ANALYSIS_MODEL,
+            max_tokens: ANALYSIS_MAX_TOKENS,
+            system: getSystemPrompt(),
+            output_config: { effort: 'medium', format: zodOutputFormat(replySchema) },
             messages: [
               {
                 role: 'user',
-                content: messageContent,
+                content: [
+                  ...documentContent,
+                  { type: 'text', text: getUserPrompt(documentType) + contextNote },
+                ],
               },
             ],
           },
-          { signal: AbortSignal.timeout(80_000) } // 80s — inside the 90s client timeout
+          { signal: AbortSignal.timeout(ANALYSIS_TIMEOUT_MS) }
         )
+        logUsage('analyze', response)
 
-        const content = response.content[0]
-        if (content.type !== 'text') {
-          throw new Error('Unexpected response type from Claude')
+        const reply = replySchema.safeParse(readJsonReply(response))
+        if (!reply.success) {
+          console.error('Reply did not match the schema:', reply.error)
+          throw new Error('AI returned an unexpected response format. Please try again.')
         }
-
-        // Parse the JSON response
-        let analysisResult: unknown
-        try {
-          // Claude may wrap JSON in markdown code blocks — strip them
-          const rawText = content.text
-            .replace(/^```json\s*/i, '')
-            .replace(/^```\s*/i, '')
-            .replace(/\s*```$/, '')
-            .trim()
-          analysisResult = JSON.parse(rawText)
-        } catch {
-          throw new Error('Failed to parse AI response as JSON')
-        }
-
-        // Add timestamp if missing
-        if (analysisResult && typeof analysisResult === 'object' && !('analyzedAt' in analysisResult)) {
-          (analysisResult as Record<string, unknown>).analyzedAt = new Date().toISOString()
+        const analysisResult: AnalysisResult = {
+          ...reply.data,
+          analyzedAt: new Date().toISOString(),
+          ...(omittedPages.length > 0 && { omittedPages }),
         }
 
         sendEvent(controller, encoder, { type: 'complete', result: analysisResult })
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Analysis failed'
+        const message =
+          err instanceof Anthropic.APIUserAbortError
+            ? 'Analysis timed out. Please try again.'
+            : err instanceof Error
+            ? err.message
+            : 'Analysis failed'
         sendEvent(controller, encoder, { type: 'error', message })
       } finally {
         controller.close()
