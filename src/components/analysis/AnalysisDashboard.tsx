@@ -4,7 +4,7 @@ import { HealthScoreGauge } from './HealthScoreGauge'
 import { RiskFlagList } from './RiskFlagList'
 import { DocumentTypeView } from './DocumentTypeView'
 import { Card } from '@/components/ui/Card'
-import { formatDateTime } from '@/lib/utils'
+import { formatDateTime, formatPageList } from '@/lib/utils'
 import { CheckCircle, ChevronRight } from 'lucide-react'
 
 interface AnalysisDashboardProps {
@@ -37,6 +37,11 @@ export function AnalysisDashboard({ document }: AnalysisDashboardProps) {
             <p className="text-xs text-gray-400 mt-3">
               Analyzed {formatDateTime(analysis.analyzedAt)}
             </p>
+            {analysis.omittedPages && analysis.omittedPages.length > 0 && (
+              <p className="text-xs text-gray-400 mt-1">
+                Pages not analyzed because they looked irrelevant: {formatPageList(analysis.omittedPages)}
+              </p>
+            )}
           </div>
         </div>
       </Card>

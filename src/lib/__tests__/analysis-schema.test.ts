@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { RiskFlagSchema, AnalysisResultSchema } from '../analysis-schema'
+import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod'
+import { RiskFlagSchema, AnalysisResultSchema, getReplySchema } from '../analysis-schema'
+import { getUserPrompt } from '../prompts'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -164,5 +166,21 @@ describe('AnalysisResultSchema', () => {
     expect(Array.isArray(result.keyFindings)).toBe(true)
     expect(Array.isArray(result.recommendedActions)).toBe(true)
     expect(typeof result.documentSpecific).toBe('object')
+  })
+})
+
+// ─── getReplySchema ───────────────────────────────────────────────────────────
+
+describe('getReplySchema', () => {
+  const types = ['meeting_minutes', 'financial_statements', 'depreciation_report', 'bylaws_rules'] as const
+
+  it.each(types)('asks for exactly the %s fields the prompt describes', (type) => {
+    const { schema } = zodOutputFormat(getReplySchema(type)) as unknown as {
+      schema: { properties: { documentSpecific: { properties: object; required: string[] } } }
+    }
+    const { properties, required } = schema.properties.documentSpecific
+    const promptFields = Array.from(getUserPrompt(type).matchAll(/^- (\w+):/gm), (m) => m[1])
+    expect(Object.keys(properties).sort()).toEqual(promptFields.sort())
+    expect(required.length).toBe(promptFields.length)
   })
 })

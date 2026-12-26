@@ -13,7 +13,7 @@ type StreamEvent =
 
 export type AnalysisProgressMessage = string
 
-const ANALYSIS_TIMEOUT_MS = 90_000 // 90 seconds
+const ANALYSIS_TIMEOUT_MS = 175_000 // just under the API route's 3-minute limit
 
 export function useAnalysis() {
   const [analyzing, setAnalyzing] = useState(false)
@@ -107,7 +107,7 @@ export function useAnalysis() {
       } catch (err) {
         const message =
           err instanceof Error && err.name === 'AbortError'
-            ? 'Analysis timed out after 90 seconds. Please try again.'
+            ? 'Analysis timed out after 3 minutes. Please try again.'
             : err instanceof Error
             ? err.message
             : 'Analysis failed'
