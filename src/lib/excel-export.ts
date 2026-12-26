@@ -5,6 +5,7 @@ import {
   DocumentType,
   Property,
   RISK_CATEGORY_LABELS,
+  RiskFlag,
   RiskSeverity,
   StrataDocument,
 } from '@/types'
@@ -66,6 +67,13 @@ function number(value: number, format?: string): Cell {
 
 function money(value: number): Cell {
   return { value, type: Number, format: MONEY_FORMAT, alignVertical: 'top', align: 'right' }
+}
+
+function severityCell(severity: RiskSeverity): Cell {
+  return text(capitalize(severity), {
+    fontWeight: 'bold',
+    backgroundColor: SEVERITY_COLORS[severity],
+  })
 }
 
 function date(iso: string | undefined): Cell {
@@ -193,7 +201,22 @@ function detailRows(doc: AnalyzedDocument): Row[] {
 
 // ─── Workbook ──────────────────────────────────────────────────────────────
 
-/** Build the sheets of the Excel report: summary, files, risks, findings and actions, details */
+/** Everything the report says about a risk, in one cell */
+function riskDetails(risk: RiskFlag): string {
+  const page = risk.sourcePage ? ` (page ${risk.sourcePage})` : ''
+  return [
+    risk.description,
+    risk.recommendation && `Recommendation: ${risk.recommendation}`,
+    risk.sourceText && `Quote: "${risk.sourceText}"${page}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/**
+ * Build the sheets of the Excel report. The first sheet holds the whole report, because some
+ * apps and previews hide the sheet tabs. The others repeat it as tables to sort and filter.
+ */
 export function buildReportSheets(
   property: Property,
   documents: StrataDocument[],
@@ -203,9 +226,16 @@ export function buildReportSheets(
   const label = (value: string) => text(value, { fontWeight: 'bold' })
   const countRisks = (severity: RiskSeverity) => risks.filter((r) => r.severity === severity).length
 
-  const summary: ReportSheet = {
-    sheet: 'Summary',
-    columns: [{ width: 34 }, { width: 24 }, { width: 14 }, { width: 14 }, { width: 90 }],
+  /** A titled table on the Report sheet. All its tables share the same five columns. */
+  const section = (title: string, header: string[], rows: Row[]): Row[] => [
+    [],
+    [text(title, { fontWeight: 'bold', fontSize: 14, wrap: false })],
+    ...(rows.length > 0 ? [headerRow(...header), ...rows] : [[text('None found')]]),
+  ]
+
+  const report: ReportSheet = {
+    sheet: 'Report',
+    columns: [{ width: 34 }, { width: 28 }, { width: 14 }, { width: 16 }, { width: 100 }],
     orientation: 'landscape',
     data: [
       [text('StrataLens Analysis Report', { fontWeight: 'bold', fontSize: 16, wrap: false })],
@@ -220,16 +250,85 @@ export function buildReportSheets(
         label(`${capitalize(severity)} risks`),
         number(countRisks(severity)),
       ]),
+      ...section(
+        'Files',
+        ['File', 'Document type', 'Health score', 'Rating', 'Summary'],
+        documents.map((doc) =>
+          doc.status === 'complete' && doc.analysis
+            ? [
+                text(doc.name),
+                text(DOCUMENT_TYPE_LABELS[doc.documentType]),
+                number(doc.analysis.healthScore),
+                text(capitalize(doc.analysis.healthRating)),
+                text(doc.analysis.executiveSummary),
+              ]
+            : [
+                text(doc.name),
+                null,
+                null,
+                text(STATUS_LABELS[doc.status]),
+                text(doc.errorMessage ?? 'Not analyzed'),
+              ]
+        )
+      ),
+      ...section(
+        `Risks (${risks.length})`,
+        ['Risk', 'File', 'Severity', 'Page', 'Details'],
+        risks.map((risk) => [
+          text(risk.title, { fontWeight: 'bold' }),
+          text(risk.docName),
+          severityCell(risk.severity),
+          risk.sourcePage ? number(risk.sourcePage) : null,
+          text(riskDetails(risk)),
+        ])
+      ),
+      ...section(
+        'Key findings',
+        ['Document type', 'File', ' ', ' ', 'Finding'],
+        analyzedDocs.flatMap((doc) =>
+          doc.analysis.keyFindings.map((finding): Row => [
+            text(DOCUMENT_TYPE_LABELS[doc.documentType]),
+            text(doc.name),
+            null,
+            null,
+            text(finding),
+          ])
+        )
+      ),
+      ...section(
+        'Recommended actions',
+        ['Document type', 'File', ' ', ' ', 'Action'],
+        analyzedDocs.flatMap((doc) =>
+          doc.analysis.recommendedActions.map((action): Row => [
+            text(DOCUMENT_TYPE_LABELS[doc.documentType]),
+            text(doc.name),
+            null,
+            null,
+            text(action),
+          ])
+        )
+      ),
+      ...section(
+        'Document details',
+        ['Item', 'File', 'Year', 'Amount (CAD)', 'Detail'],
+        analyzedDocs
+          .flatMap(detailRows)
+          .map(([file, , item, detail, year, amount]) => [
+            item,
+            file,
+            year,
+            // Left-aligned here, because the detail text comes right after it
+            amount && ({ ...(amount as CellObject), align: 'left' } as Cell),
+            detail,
+          ])
+      ),
       [],
-      headerRow('File', 'Document type', 'Health score', 'Rating', 'Summary'),
-      ...analyzedDocs.map((doc): Row => [
-        text(doc.name),
-        text(DOCUMENT_TYPE_LABELS[doc.documentType]),
-        number(doc.analysis.healthScore),
-        text(capitalize(doc.analysis.healthRating)),
-        text(doc.analysis.executiveSummary),
-      ]),
-      [],
+      [
+        text(
+          'The other sheets in this workbook hold the same information as tables you can sort and filter.',
+          { wrap: false }
+        ),
+      ],
       // Merged cells do not grow to fit their text, so the height is set here
       [
         text(getDisclaimer(formatDate(exportedAt.toISOString())), {
@@ -294,10 +393,7 @@ export function buildReportSheets(
       ['Quote from the file', 60],
     ],
     risks.map((risk) => [
-      text(capitalize(risk.severity), {
-        fontWeight: 'bold',
-        backgroundColor: SEVERITY_COLORS[risk.severity],
-      }),
+      severityCell(risk.severity),
       text(RISK_CATEGORY_LABELS[risk.category]),
       text(risk.title),
       text(risk.description),
@@ -338,7 +434,7 @@ export function buildReportSheets(
     analyzedDocs.flatMap(detailRows)
   )
 
-  return [summary, files, riskSheet, findings, details]
+  return [report, files, riskSheet, findings, details]
 }
 
 /** File name for the export, without characters that Windows or macOS reject */

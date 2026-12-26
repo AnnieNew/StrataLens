@@ -89,7 +89,7 @@ Each document goes through three steps, so that Claude only reads what it needs:
 - Per-document sections with health scores and key findings
 - **Print to PDF:** `react-to-print` targets the report view; navbar and buttons hidden via `@media print`
 - **Export to Excel:** downloads an `.xlsx` workbook, built in the browser with `write-excel-file`. Sheets:
-  - **Summary:** overall score, risk counts, and a summary of each analyzed file
+  - **Report:** the whole report on one sheet; the other sheets repeat it as tables to sort and filter
   - **Files:** every uploaded file with its status, type, dates, score, and any pages left out of the analysis
   - **Risks:** every risk flag with its recommendation, source file, page, and quote
   - **Findings and actions:** key findings and recommended actions per file

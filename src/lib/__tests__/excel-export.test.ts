@@ -63,14 +63,14 @@ describe('buildReportSheets', () => {
     expect(rows[2].at(-1)).toBe('Timed out')
   })
 
-  it('averages only analyzed files in the summary', () => {
+  it('averages only analyzed files', () => {
     const rows = values(
       buildReportSheets(property, [
         doc({ analysis: analysis({ healthScore: 40 }) }),
         doc({ analysis: analysis({ healthScore: 81 }) }),
         doc({ status: 'error', analysis: undefined }),
       ]),
-      'Summary'
+      'Report'
     )
     expect(rows).toContainEqual(['Files analyzed', '2 of 3'])
     expect(rows).toContainEqual(['Overall health score (0-100)', 61])
@@ -110,6 +110,41 @@ describe('buildReportSheets', () => {
     expect(rows[1]).toEqual([
       'Critical', 'Special Levy', 'Levy', 'Roof levy', 'Ask', 'b.pdf', 7, 'a levy of $1M',
     ])
+  })
+
+  it('puts the whole report on the first sheet, for people who never see the other tabs', () => {
+    const documents = [
+      doc({
+        analysis: analysis({
+          riskFlags: [
+            {
+              severity: 'high',
+              category: 'litigation',
+              title: 'Lawsuit',
+              description: 'An owner is suing.',
+              recommendation: 'Ask a lawyer.',
+              sourceText: 'a claim was filed',
+              sourcePage: 3,
+            },
+          ],
+          keyFindings: ['Quorum was met.'],
+          recommendedActions: ['Read the claim.'],
+          documentSpecific: { deferredItems: [{ item: 'Pipes', estimatedCost: null }] },
+        }),
+      }),
+      doc({ name: 'broken.pdf', status: 'error', analysis: undefined, errorMessage: 'Timed out' }),
+    ]
+    const sheets = buildReportSheets(property, documents)
+    expect(sheets).toHaveLength(5)
+    const rows = values([sheets[0]], 'Report')
+    expect(rows).toContainEqual([
+      'Lawsuit', 'minutes.pdf', 'High', 3,
+      'An owner is suing.\nRecommendation: Ask a lawyer.\nQuote: "a claim was filed" (page 3)',
+    ])
+    expect(rows).toContainEqual(['Meeting Minutes', 'minutes.pdf', null, null, 'Quorum was met.'])
+    expect(rows).toContainEqual(['Meeting Minutes', 'minutes.pdf', null, null, 'Read the claim.'])
+    expect(rows).toContainEqual(['Deferred maintenance', 'minutes.pdf', null, null, 'Pipes'])
+    expect(rows).toContainEqual(['broken.pdf', null, null, 'Failed', 'Timed out'])
   })
 
   it('writes amounts as numbers and says when a value is missing', () => {
