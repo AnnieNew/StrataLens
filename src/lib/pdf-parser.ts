@@ -4,9 +4,13 @@
  */
 export async function extractPdfText(buffer: Buffer | ArrayBuffer): Promise<string> {
   const { extractText } = await import('unpdf')
-  const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
-  const result = await extractText(bytes, { mergePages: true })
-  return result.text
+  // unpdf rejects Node Buffers and may detach the memory it is given, so pass it a
+  // plain Uint8Array copy. The caller still needs the original for base64 encoding.
+  const bytes = Uint8Array.from(new Uint8Array(buffer))
+  // Join pages here: unpdf's mergePages collapses all newlines, and text-processor
+  // works line by line.
+  const { text } = await extractText(bytes, { mergePages: false })
+  return text.join('\n')
 }
 
 /**
