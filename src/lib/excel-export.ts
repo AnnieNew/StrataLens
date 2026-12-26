@@ -360,7 +360,9 @@ export async function downloadExcelReport(
   // Loaded on demand so that the page stays small for people who never export
   const { default: writeExcelFile } = await import('write-excel-file/browser')
   const now = new Date()
-  await writeExcelFile(buildReportSheets(property, documents, now)).toFile(
-    getExportFileName(property.name, now)
-  )
+  // Without a default font, bold cells get a different font from the rest
+  await writeExcelFile(buildReportSheets(property, documents, now), {
+    fontFamily: 'Calibri',
+    fontSize: 11,
+  }).toFile(getExportFileName(property.name, now))
 }
