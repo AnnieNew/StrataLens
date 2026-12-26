@@ -147,6 +147,30 @@ describe('buildReportSheets', () => {
     expect(rows).toContainEqual(['broken.pdf', null, null, 'Failed', 'Timed out'])
   })
 
+  it('puts what the minutes mention above the other tables, and only when there are minutes', () => {
+    const flagged = analysis({
+      riskFlags: [
+        {
+          severity: 'high',
+          category: 'deferred_maintenance',
+          title: 'Parkade leak',
+          description: 'Repair postponed.',
+          sourcePage: 4,
+        },
+      ],
+    })
+    const rows = values(buildReportSheets(property, [doc({ analysis: flagged })]), 'Report')
+    const row = (first: string) => rows.findIndex((r) => r[0] === first)
+    expect(rows[row('From the meeting minutes') + 2]).toEqual([
+      'Repairs and maintenance', 'minutes.pdf', 'High', 4, 'Parkade leak\nRepair postponed.',
+    ])
+    expect(row('From the meeting minutes')).toBeLessThan(row('Files'))
+
+    const other = doc({ documentType: 'bylaws_rules', analysis: flagged })
+    const without = values(buildReportSheets(property, [other]), 'Report')
+    expect(without.some((r) => r[0] === 'From the meeting minutes')).toBe(false)
+  })
+
   it('writes amounts as numbers and says when a value is missing', () => {
     const rows = values(
       buildReportSheets(property, [

@@ -85,6 +85,7 @@ Each document goes through three steps, so that Claude only reads what it needs:
 
 ### 6. Shareable Reports
 - `/properties/[propertyId]/report` generates a printable report for the whole property
+- Starts with what the meeting minutes mention, grouped by topic (levies, repairs, legal disputes, ...), with the file and, for risk flags, the severity and page
 - Consolidated risk matrix across all analyzed documents
 - Per-document sections with health scores and key findings
 - **Print to PDF:** `react-to-print` targets the report view; navbar and buttons hidden via `@media print`
