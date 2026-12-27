@@ -117,7 +117,7 @@ export function buildDocumentChecklist(
       items.push({
         title: 'Meeting minutes',
         status: 'outdated',
-        detail: `The newest ones are from ${date}, more than a year ago. Ask for the minutes since then.`,
+        detail: `The newest ones are from ${date}, more than a year ago.`,
       })
     }
   }
@@ -142,7 +142,7 @@ export function buildDocumentChecklist(
       title: 'Insurance deductibles',
       status: 'missing',
       detail:
-        'No deductible amount was found. Ask for the insurance summary that comes with the Form B, because the strata can charge its deductible to the owner responsible for a loss.',
+        'No deductible amount was found. The strata can charge its deductible to the owner responsible for a loss.',
     })
   }
   if (!facts.some((f) => f.parkingStorage.length > 0)) {
@@ -150,7 +150,7 @@ export function buildDocumentChecklist(
       title: 'Parking and storage rights',
       status: 'missing',
       detail:
-        'Nothing was found on how stalls and lockers are held. The Form B lists the ones allocated to the unit; ask whether that right passes to the buyer.',
+        'Nothing was found on how stalls and lockers are held, so it is unclear whether any pass to the buyer.',
     })
   }
   return items

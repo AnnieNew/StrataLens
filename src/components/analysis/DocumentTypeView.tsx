@@ -1,6 +1,7 @@
 import { DocumentType } from '@/types'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
+import { formatCurrency } from '@/lib/utils'
 import {
   REPORT_LABELS,
   describeReportMention,
@@ -11,13 +12,6 @@ import {
 interface DocumentTypeViewProps {
   documentType: DocumentType
   documentSpecific: Record<string, unknown>
-}
-
-function formatCurrency(value: unknown): string {
-  if (value === null || value === undefined) return 'N/A'
-  const num = Number(value)
-  if (isNaN(num)) return String(value)
-  return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }).format(num)
 }
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {

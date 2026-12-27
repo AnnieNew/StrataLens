@@ -57,11 +57,11 @@ Each document goes through three steps, so that Claude only reads what it needs:
 |---|---|
 | Health Score | 0–100 numeric score |
 | Health Rating | critical / poor / moderate / good / excellent |
-| Executive Summary | 2–4 sentence overview |
-| Risk Flags | Severity (critical/high/medium/low) + category + description + source quote with page number + recommendation |
-| Key Findings | Bullet list of the most important facts |
+| Executive Summary | At most 2 sentences |
+| Risk Flags | Severity (critical/high/medium/low) + category + description + short source quote with page number. Minor points of one category are combined into one low-severity flag |
 | Document-Specific Data | Type-specific structured fields (see below) |
-| Recommended Actions | Prioritized action items for the agent/buyer |
+
+The app raises risks and gives no advice or next steps: the agent decides what to do. Analyses saved before this change still hold recommendations and key findings, which are no longer shown.
 
 #### Document-type-specific fields
 | Type | Extracted fields |
@@ -76,8 +76,7 @@ The prompt carries the BC rules that decide what counts as a problem, such as lo
 
 ### 4. Analysis Display
 - **Health Score Gauge:** SVG half-circle arc with color bands (green ≥70, yellow ≥50, orange ≥30, red <30)
-- **Risk Flag List:** sorted by severity (critical → low); color-coded cards with source text quotes and recommendations
-- **Key Findings & Recommended Actions:** bulleted lists
+- **Risk Flag List:** sorted by severity (critical → low); color-coded cards with source text quotes
 - **Document-Specific Panel:** type-aware structured view (financial tables, levy cards, expense timelines, restriction badges)
 
 ### 5. Document Organization
@@ -91,14 +90,13 @@ The prompt carries the BC rules that decide what counts as a problem, such as lo
 - Starts with what the meeting minutes mention, grouped by topic (levies, repairs, legal disputes, ...), with the file and, for risk flags, the severity and page
 - **Seen in more than one document:** `/api/compare` sends short notes from each analysis (never the PDFs) to `claude-sonnet-5-6`, which finds the same matter across files. Runs by itself when the report opens with two or more analyzed files, and again only after the files change. The result is saved with the property.
 - **Missing or outdated documents:** lists missing document types, old reports and minutes, and missing insurance or parking details. No AI call.
-- Consolidated risk matrix across all analyzed documents
-- Per-document sections with health scores and key findings
+- Risks from the files other than minutes, most severe first, with minor ones on one line each. Every risk appears once in the report.
+- Each file's score, summary and key numbers, with a link to its full details
 - **Print to PDF:** `react-to-print` targets the report view; navbar and buttons hidden via `@media print`
 - **Export to Excel:** downloads an `.xlsx` workbook, built in the browser with `write-excel-file`. Sheets:
   - **Report:** the whole report on one sheet; the other sheets repeat it as tables to sort and filter
   - **Files:** every uploaded file with its status, type, dates, score, and any pages left out of the analysis
-  - **Risks:** every risk flag with its recommendation, source file, page, and quote
-  - **Findings and actions:** key findings and recommended actions per file
+  - **Risks:** every risk flag with its source file, page, and quote
   - **Document details:** the type-specific fields, with amounts as numbers
 - **Copy Link:** copies the report URL to clipboard (note: data lives in localStorage — same browser only)
 - Disclaimer footer included on all printed reports
@@ -140,7 +138,7 @@ src/
 │   ├── documents/                            # DocumentList, DocumentCard, DocumentStatusBadge
 │   ├── upload/                               # DropZone, DocumentTypeSelector
 │   ├── analysis/                             # AnalysisDashboard, HealthScoreGauge,
-│   │                                         #   RiskFlagList, DocumentTypeView
+│   │                                         #   RiskFlagList, DocumentTypeView, and the report's sections
 │   └── report/                               # ReportView + sub-components
 ├── hooks/
 │   ├── useProperties.ts
@@ -158,6 +156,7 @@ src/
     ├── cross-file.ts                         # Notes sent to /api/compare and how its reply is read
     ├── document-facts.ts                     # Insurance, parking and report details of any document
     ├── document-checklist.ts                 # Missing or outdated documents
+    ├── key-numbers.ts                        # The few facts per file that the report shows
     ├── report.ts                             # Combines a property's analyses for the report
     ├── excel-export.ts                       # Excel version of the report
     └── utils.ts                              # Helpers (cn, formatDate, formatFileSize…)

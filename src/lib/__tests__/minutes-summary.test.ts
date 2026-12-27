@@ -21,9 +21,7 @@ function minutes(
       healthRating: 'moderate',
       executiveSummary: '',
       riskFlags: [],
-      keyFindings: [],
       documentSpecific: {},
-      recommendedActions: [],
       analyzedAt: '2026-12-02T18:30:00.000Z',
       ...analysis,
     },
@@ -47,7 +45,7 @@ describe('buildMinutesSummary', () => {
     const summary = buildMinutesSummary([
       minutes('jan.pdf', { riskFlags: [roofLevy], documentSpecific: { litigationMentions: ['CRT claim by unit 302'] } }),
       minutes('feb.pdf', { riskFlags: [{ ...roofLevy, severity: 'critical', title: 'Roof levy approved' }] }),
-      minutes('bylaws.pdf', { keyFindings: ['Pets allowed'] }, 'bylaws_rules'),
+      minutes('bylaws.pdf', { riskFlags: [roofLevy] }, 'bylaws_rules'),
     ])!
     expect(summary.docCount).toBe(2)
     expect(summary.topics.map((t) => t.title)).toEqual(['Special levies', 'Legal disputes'])
@@ -62,7 +60,6 @@ describe('buildMinutesSummary', () => {
     const summary = buildMinutesSummary([
       minutes('jan.pdf', {
         riskFlags: [roofLevy],
-        keyFindings: ['Quorum was met'],
         documentSpecific: {
           upcomingLevies: [
             'Special levy of $450,000 proposed for roof replacement',
@@ -75,7 +72,6 @@ describe('buildMinutesSummary', () => {
     expect(summary.topics.map((t) => [t.title, t.items.map((i) => i.text)])).toEqual([
       ['Special levies', [roofLevy.description, 'Special levy of $90,000 proposed for roof replacement']],
       ['Repairs and maintenance', ['Elevator modernization ($120,000)']],
-      ['Other points', ['Quorum was met']],
     ])
   })
 

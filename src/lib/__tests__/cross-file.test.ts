@@ -36,7 +36,6 @@ const issue = {
   severity: 'high' as const,
   status: 'recurring' as const,
   summary: 's',
-  recommendation: 'r',
 }
 
 describe('buildCompareRequest', () => {

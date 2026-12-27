@@ -36,7 +36,6 @@ export const CompareReplySchema = z.object({
       status: z.enum(['ongoing', 'recurring', 'resolved', 'unclear']),
       noteIds: z.array(z.string()),
       summary: z.string(),
-      recommendation: z.string(),
     })
   ),
 })
@@ -87,7 +86,7 @@ export function buildCompareRequest(docs: AnalyzedDocument[]): CompareRequest {
   )
   return {
     documents: dated.map(({ doc, facts }, docIndex) => {
-      const { riskFlags, keyFindings, documentSpecific } = doc.analysis
+      const { riskFlags, keyFindings = [], documentSpecific } = doc.analysis
       const notes: { text: string; page?: number }[] = [
         ...riskFlags.map((f) => ({
           text: `${f.title}: ${f.description}`,

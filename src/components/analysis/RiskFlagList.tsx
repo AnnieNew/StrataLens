@@ -18,10 +18,9 @@ const categoryIcons: Record<RiskCategory, React.ReactNode> = {
 
 interface RiskFlagListProps {
   flags: RiskFlag[]
-  compact?: boolean
 }
 
-export function RiskFlagList({ flags, compact = false }: RiskFlagListProps) {
+export function RiskFlagList({ flags }: RiskFlagListProps) {
   if (flags.length === 0) {
     return (
       <div className="text-center py-6 bg-green-50 rounded-xl border border-green-200">
@@ -74,16 +73,11 @@ export function RiskFlagList({ flags, compact = false }: RiskFlagListProps) {
                 </Badge>
               </div>
               <p className="text-sm text-gray-700 leading-relaxed">{flag.description}</p>
-              {!compact && flag.sourceText && (
+              {flag.sourceText && (
                 <blockquote className="mt-2 text-xs text-gray-500 italic border-l-2 border-gray-300 pl-2">
                   &ldquo;{flag.sourceText}&rdquo;
                   {flag.sourcePage ? <span className="not-italic"> (page {flag.sourcePage})</span> : null}
                 </blockquote>
-              )}
-              {!compact && flag.recommendation && (
-                <p className="mt-2 text-xs text-gray-600 bg-white/60 rounded-md px-2 py-1">
-                  <span className="font-medium">Recommendation:</span> {flag.recommendation}
-                </p>
               )}
             </div>
           </div>

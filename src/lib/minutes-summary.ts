@@ -8,6 +8,7 @@ export interface MinutesItem {
   title?: string
   severity?: RiskSeverity
   page?: number
+  sourceText?: string
 }
 
 export interface MinutesTopic {
@@ -40,7 +41,7 @@ const numbersIn = (text: string): string[] =>
 const wordsIn = (text: string): string[] => text.toLowerCase().match(/\p{L}{4,}/gu) ?? []
 
 /**
- * The analysis often repeats a risk flag as a list item or key finding. Treat text as a repeat only
+ * The analysis often repeats a risk flag as a list item. Treat text as a repeat only
  * when one earlier entry has all of its numbers and nearly all of its words, so no fact gets lost.
  */
 function isRepeat(text: string, earlier: string[]): boolean {
@@ -83,6 +84,7 @@ export function buildMinutesSummary(analyzedDocs: AnalyzedDocument[]): MinutesSu
         text: flag.description,
         severity: flag.severity,
         page: flag.sourcePage ?? undefined,
+        sourceText: flag.sourceText || undefined,
       })
       seen.push([flag.title, flag.description, flag.sourceText].filter(Boolean).join(' '))
     }
@@ -93,7 +95,6 @@ export function buildMinutesSummary(analyzedDocs: AnalyzedDocument[]): MinutesSu
       ['deferred_maintenance', listItems(specific.deferredItems)],
       ['litigation', listItems(specific.litigationMentions)],
       ['bylaw_restriction', listItems(specific.byLawAmendments)],
-      ['other', listItems(analysis.keyFindings)],
     ]
     for (const [category, texts] of others) {
       for (const text of texts) {

@@ -5,10 +5,14 @@ const SEVERITY_ORDER: RiskSeverity[] = ['critical', 'high', 'medium', 'low']
 
 export type AnalyzedDocument = StrataDocument & { analysis: AnalysisResult }
 
+export type ReportRisk = RiskFlag & { docName: string }
+
 export interface PropertyReport {
   analyzedDocs: AnalyzedDocument[]
   /** Risks from every analyzed document, most severe first */
-  risks: (RiskFlag & { docName: string })[]
+  risks: ReportRisk[]
+  /** The risks that `minutes` doesn't already show, so that the report has each risk once */
+  otherRisks: ReportRisk[]
   /** Average health score of the analyzed documents, 0 when there are none */
   score: number
   rating: HealthRating
@@ -21,9 +25,10 @@ export function buildPropertyReport(documents: StrataDocument[]): PropertyReport
   const analyzedDocs = documents.filter(
     (d): d is AnalyzedDocument => d.status === 'complete' && !!d.analysis
   )
-  const risks = analyzedDocs
-    .flatMap((doc) => doc.analysis.riskFlags.map((flag) => ({ ...flag, docName: doc.name })))
-    .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
+  const risksOf = (docs: AnalyzedDocument[]): ReportRisk[] =>
+    docs
+      .flatMap((doc) => doc.analysis.riskFlags.map((flag) => ({ ...flag, docName: doc.name })))
+      .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
   const score =
     analyzedDocs.length > 0
       ? Math.round(
@@ -32,7 +37,14 @@ export function buildPropertyReport(documents: StrataDocument[]): PropertyReport
       : 0
   const rating = score >= 70 ? 'good' : score >= 50 ? 'moderate' : score >= 30 ? 'poor' : 'critical'
 
-  return { analyzedDocs, risks, score, rating, minutes: buildMinutesSummary(analyzedDocs) }
+  return {
+    analyzedDocs,
+    risks: risksOf(analyzedDocs),
+    otherRisks: risksOf(analyzedDocs.filter((d) => d.documentType !== 'meeting_minutes')),
+    score,
+    rating,
+    minutes: buildMinutesSummary(analyzedDocs),
+  }
 }
 
 export function getDisclaimer(date: string): string {
