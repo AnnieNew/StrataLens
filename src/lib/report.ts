@@ -1,3 +1,4 @@
+import { buildMinutesSummary, MinutesSummary } from './minutes-summary'
 import { HealthRating, RiskFlag, RiskSeverity, StrataDocument, AnalysisResult } from '@/types'
 
 const SEVERITY_ORDER: RiskSeverity[] = ['critical', 'high', 'medium', 'low']
@@ -11,6 +12,8 @@ export interface PropertyReport {
   /** Average health score of the analyzed documents, 0 when there are none */
   score: number
   rating: HealthRating
+  /** What the meeting minutes mention, by topic; null when no minutes were analyzed */
+  minutes: MinutesSummary | null
 }
 
 /** Combine a property's analyzed documents. The report page and the Excel export both use this. */
@@ -29,7 +32,7 @@ export function buildPropertyReport(documents: StrataDocument[]): PropertyReport
       : 0
   const rating = score >= 70 ? 'good' : score >= 50 ? 'moderate' : score >= 30 ? 'poor' : 'critical'
 
-  return { analyzedDocs, risks, score, rating }
+  return { analyzedDocs, risks, score, rating, minutes: buildMinutesSummary(analyzedDocs) }
 }
 
 export function getDisclaimer(date: string): string {

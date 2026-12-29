@@ -222,7 +222,7 @@ export function buildReportSheets(
   documents: StrataDocument[],
   exportedAt: Date = new Date()
 ): ReportSheet[] {
-  const { analyzedDocs, risks, score, rating } = buildPropertyReport(documents)
+  const { analyzedDocs, risks, score, rating, minutes } = buildPropertyReport(documents)
   const label = (value: string) => text(value, { fontWeight: 'bold' })
   const countRisks = (severity: RiskSeverity) => risks.filter((r) => r.severity === severity).length
 
@@ -250,6 +250,21 @@ export function buildReportSheets(
         label(`${capitalize(severity)} risks`),
         number(countRisks(severity)),
       ]),
+      ...(minutes
+        ? section(
+            'From the meeting minutes',
+            ['Topic', 'File', 'Severity', 'Page', 'Details'],
+            minutes.topics.flatMap((topic) =>
+              topic.items.map((item): Row => [
+                text(topic.title, { fontWeight: 'bold' }),
+                text(item.docName),
+                item.severity ? severityCell(item.severity) : null,
+                item.page ? number(item.page) : null,
+                text(item.title ? `${item.title}\n${item.text}` : item.text),
+              ])
+            )
+          )
+        : []),
       ...section(
         'Files',
         ['File', 'Document type', 'Health score', 'Rating', 'Summary'],

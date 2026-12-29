@@ -6,6 +6,7 @@ import { useProperty } from '@/hooks/useProperties'
 import { useDocuments } from '@/hooks/useDocuments'
 import { HealthScoreGauge } from '@/components/analysis/HealthScoreGauge'
 import { RiskFlagList } from '@/components/analysis/RiskFlagList'
+import { MinutesSummary } from '@/components/analysis/MinutesSummary'
 import { DocumentTypeView } from '@/components/analysis/DocumentTypeView'
 import { Button } from '@/components/ui/Button'
 import { DOCUMENT_TYPE_LABELS } from '@/types'
@@ -25,7 +26,7 @@ export default function ReportPage() {
   const printRef = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
 
-  const { analyzedDocs, risks, score, rating } = buildPropertyReport(documents)
+  const { analyzedDocs, risks, score, rating, minutes } = buildPropertyReport(documents)
 
   const handlePrint = () => window.print()
 
@@ -119,6 +120,8 @@ export default function ReportPage() {
         </div>
 
         <div className="p-8 space-y-10">
+          {minutes && <MinutesSummary summary={minutes} />}
+
           {/* Overall Health */}
           <section className="report-section">
             <h2 className="text-xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">
