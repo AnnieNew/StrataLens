@@ -88,6 +88,12 @@ Each document goes through three steps, so that Claude only reads what it needs:
 - Consolidated risk matrix across all analyzed documents
 - Per-document sections with health scores and key findings
 - **Print to PDF:** `react-to-print` targets the report view; navbar and buttons hidden via `@media print`
+- **Export to Excel:** downloads an `.xlsx` workbook, built in the browser with `write-excel-file`. Sheets:
+  - **Report:** the whole report on one sheet; the other sheets repeat it as tables to sort and filter
+  - **Files:** every uploaded file with its status, type, dates, score, and any pages left out of the analysis
+  - **Risks:** every risk flag with its recommendation, source file, page, and quote
+  - **Findings and actions:** key findings and recommended actions per file
+  - **Document details:** the type-specific fields, with amounts as numbers
 - **Copy Link:** copies the report URL to clipboard (note: data lives in localStorage — same browser only)
 - Disclaimer footer included on all printed reports
 
@@ -103,6 +109,7 @@ Each document goes through three steps, so that Claude only reads what it needs:
 | PDF parsing | `unpdf` and `pdf-lib` (server-side) |
 | Storage | Browser `localStorage` (no database) |
 | Print | `react-to-print` |
+| Excel export | `write-excel-file` |
 | Schema validation | Zod |
 
 ---
@@ -141,6 +148,8 @@ src/
     ├── claude.ts                             # Anthropic client singleton
     ├── prompts.ts                            # Document-type-specific analysis prompts
     ├── analysis-schema.ts                    # Zod schemas for AI output
+    ├── report.ts                             # Combines a property's analyses for the report
+    ├── excel-export.ts                       # Excel version of the report
     └── utils.ts                              # Helpers (cn, formatDate, formatFileSize…)
 ```
 

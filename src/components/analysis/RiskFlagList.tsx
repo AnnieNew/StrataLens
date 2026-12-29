@@ -1,4 +1,4 @@
-import { RiskFlag, RiskSeverity, RiskCategory } from '@/types'
+import { RiskFlag, RiskSeverity, RiskCategory, RISK_CATEGORY_LABELS } from '@/types'
 import { Badge } from '@/components/ui/Badge'
 import { AlertTriangle, DollarSign, Scale, Wrench, Building2, FileText, HelpCircle } from 'lucide-react'
 
@@ -12,16 +12,6 @@ const categoryIcons: Record<RiskCategory, React.ReactNode> = {
   bylaw_restriction: <FileText className="w-4 h-4" />,
   governance: <Building2 className="w-4 h-4" />,
   other: <HelpCircle className="w-4 h-4" />,
-}
-
-const categoryLabels: Record<RiskCategory, string> = {
-  special_levy: 'Special Levy',
-  litigation: 'Litigation',
-  deferred_maintenance: 'Deferred Maintenance',
-  financial_health: 'Financial Health',
-  bylaw_restriction: 'Bylaw Restriction',
-  governance: 'Governance',
-  other: 'Other',
 }
 
 interface RiskFlagListProps {
@@ -78,7 +68,7 @@ export function RiskFlagList({ flags, compact = false }: RiskFlagListProps) {
                 <Badge variant={flag.severity}>{flag.severity.toUpperCase()}</Badge>
                 <Badge variant="gray" className="gap-1">
                   {categoryIcons[flag.category]}
-                  {categoryLabels[flag.category]}
+                  {RISK_CATEGORY_LABELS[flag.category]}
                 </Badge>
               </div>
               <p className="text-sm text-gray-700 leading-relaxed">{flag.description}</p>
