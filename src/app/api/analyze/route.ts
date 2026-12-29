@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
             ? `\nNote: this is a ${pages.length}-page document. Pages ${formatPageList(omittedPages)} looked irrelevant and were left out. Do not treat their absence as a problem with the document.`
             : ''
 
-        const contextNote = `\n\nProperty context: ${propertyName}\nDocument filename: ${file.name}${omittedNote}`
+        const contextNote = `\n\nToday's date: ${new Date().toISOString().slice(0, 10)}\nProperty context: ${propertyName}\nDocument filename: ${file.name}${omittedNote}`
 
         sendEvent(controller, encoder, { type: 'progress', message: 'Running AI analysis...' })
 

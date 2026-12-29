@@ -58,7 +58,8 @@ describe('RiskFlagSchema', () => {
   it('accepts all valid category values', () => {
     const categories = [
       'special_levy', 'litigation', 'deferred_maintenance',
-      'financial_health', 'bylaw_restriction', 'governance', 'other',
+      'financial_health', 'bylaw_restriction', 'governance',
+      'insurance', 'parking_storage', 'other',
     ] as const
     for (const category of categories) {
       expect(RiskFlagSchema.safeParse({ ...validRiskFlag(), category }).success).toBe(true)

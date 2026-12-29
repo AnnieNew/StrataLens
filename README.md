@@ -70,7 +70,10 @@ Each document goes through three steps, so that Claude only reads what it needs:
 | Meeting Minutes | Meeting type, attendance issues, litigation mentions, upcoming special levies, deferred maintenance items, bylaw amendments |
 | Financial Statements | CRF balance, operating fund, monthly strata fee, arrears, special levies, CRF adequacy rating |
 | Depreciation Report | Fully funded amount, current CRF, projected shortfall/surplus, major expenses next 5 years, major expenses next 6–10 years, critical components, recommended annual contribution, funding status |
-| Bylaws & Rules | Rental allowed, rental restrictions, rental cap %, short-term rental (Airbnb) allowed, pets allowed, pet restrictions, age restrictions, renovation approval required, notable restrictions |
+| Bylaws & Rules | Short-term rental (Airbnb) allowed, pets allowed, pet restrictions, 55+ age restriction, renovation approval required, notable restrictions, bylaws BC law has made invalid |
+| Every type | Document date, insurance details and deductibles, parking and storage rights, mentions of the depreciation and electrical planning reports |
+
+The prompt carries the BC rules that decide what counts as a problem, such as long-term rental bans being invalid since November 24, 2022. They are in `BASE_SYSTEM_PROMPT` in `prompts.ts`, and the report deadlines are in `document-checklist.ts`. Check both when the law changes.
 
 ### 4. Analysis Display
 - **Health Score Gauge:** SVG half-circle arc with color bands (green ≥70, yellow ≥50, orange ≥30, red <30)
@@ -87,6 +90,8 @@ Each document goes through three steps, so that Claude only reads what it needs:
 ### 6. Shareable Reports
 - `/properties/[propertyId]/report` generates a printable report for the whole property
 - Starts with what the meeting minutes mention, grouped by topic (levies, repairs, legal disputes, ...), with the file and, for risk flags, the severity and page
+- **Seen in more than one document:** `/api/compare` sends short notes from each analysis (never the PDFs) to `claude-sonnet-5-6`, which finds the same matter across files. Runs by itself when the report opens with two or more analyzed files, and again only after the files change. The result is saved with the property.
+- **Missing or outdated documents:** lists missing document types, old reports and minutes, and missing insurance or parking details. No AI call.
 - Consolidated risk matrix across all analyzed documents
 - Per-document sections with health scores and key findings
 - **Print to PDF:** `react-to-print` targets the report view; navbar and buttons hidden via `@media print`
@@ -127,7 +132,8 @@ src/
 │   │   ├── upload/page.tsx                   # Upload + analysis page
 │   │   └── report/page.tsx                   # Printable report
 │   ├── documents/[documentId]/page.tsx       # Single document analysis view
-│   └── api/analyze/route.ts                  # Claude analysis API endpoint
+│   ├── api/analyze/route.ts                  # Claude analysis API endpoint
+│   └── api/compare/route.ts                  # Finds the same matter across a property's files
 ├── components/
 │   ├── ui/                                   # Button, Card, Badge, Modal, Spinner, Toast
 │   ├── layout/                               # Navbar
@@ -150,6 +156,9 @@ src/
     ├── claude.ts                             # Anthropic client singleton
     ├── prompts.ts                            # Document-type-specific analysis prompts
     ├── analysis-schema.ts                    # Zod schemas for AI output
+    ├── cross-file.ts                         # Notes sent to /api/compare and how its reply is read
+    ├── document-facts.ts                     # Insurance, parking and report details of any document
+    ├── document-checklist.ts                 # Missing or outdated documents
     ├── report.ts                             # Combines a property's analyses for the report
     ├── excel-export.ts                       # Excel version of the report
     └── utils.ts                              # Helpers (cn, formatDate, formatFileSize…)

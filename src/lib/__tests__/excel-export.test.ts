@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import writeExcelFile, { Cell, CellObject } from 'write-excel-file/node'
 import { buildReportSheets, getExportFileName, ReportSheet } from '../excel-export'
+import { getCheckKey } from '../cross-file'
+import type { AnalyzedDocument } from '../report'
 import { AnalysisResult, Property, StrataDocument } from '@/types'
 
 const property: Property = {
@@ -169,6 +171,40 @@ describe('buildReportSheets', () => {
     const other = doc({ documentType: 'bylaws_rules', analysis: flagged })
     const without = values(buildReportSheets(property, [other]), 'Report')
     expect(without.some((r) => r[0] === 'From the meeting minutes')).toBe(false)
+  })
+
+  it('adds the cross-file check only while it matches the documents', () => {
+    const docs = [doc({ id: 'a', name: 'jan.pdf' }), doc({ id: 'b', name: 'feb.pdf' })]
+    const checked: Property = {
+      ...property,
+      crossFileCheck: {
+        key: getCheckKey(docs as AnalyzedDocument[]),
+        checkedAt: '2026-12-03T00:00:00.000Z',
+        issues: [
+          {
+            title: 'Parkade leak',
+            category: 'deferred_maintenance',
+            severity: 'high',
+            status: 'recurring',
+            summary: 'Patched twice.',
+            recommendation: 'Ask for the engineer report.',
+            mentions: [
+              { docName: 'jan.pdf', page: 2, text: 'Leak patched' },
+              { docName: 'feb.pdf', text: 'Leak is back' },
+            ],
+          },
+        ],
+      },
+    }
+    const rows = values(buildReportSheets(checked, docs), 'Report')
+    const start = rows.findIndex((r) => r[0] === 'Seen in more than one document')
+    expect(rows.slice(start + 2, start + 5)).toEqual([
+      ['Parkade leak', 'Keeps coming back', 'High', null, 'Patched twice.\nRecommendation: Ask for the engineer report.'],
+      [null, 'jan.pdf', null, 2, 'Leak patched'],
+      [null, 'feb.pdf', null, null, 'Leak is back'],
+    ])
+    const stale = values(buildReportSheets(checked, docs.slice(0, 1)), 'Report')
+    expect(stale.some((r) => r[0] === 'Seen in more than one document')).toBe(false)
   })
 
   it('writes amounts as numbers and says when a value is missing', () => {
