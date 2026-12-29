@@ -9,6 +9,7 @@ import {
   logUsage,
   readJsonReply,
 } from '@/lib/claude'
+import { ACCESS_COOKIE, refusePaidRequest } from '@/lib/access'
 import { CompareReplySchema, CompareRequestSchema, formatNotes, resolveIssues } from '@/lib/cross-file'
 import { CROSS_FILE_SYSTEM_PROMPT } from '@/lib/prompts'
 
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
   if (!body.success) {
     return NextResponse.json({ message: 'Nothing to compare' }, { status: 400 })
   }
+  const refusal = refusePaidRequest(request.cookies.get(ACCESS_COOKIE)?.value)
+  if (refusal) return NextResponse.json({ message: refusal.message }, { status: refusal.status })
 
   try {
     const message = await getAnthropicClient().messages.create(

@@ -6,6 +6,7 @@ import { useProperty } from '@/hooks/useProperties'
 import { useAnalysis } from '@/hooks/useAnalysis'
 import { useDocuments } from '@/hooks/useDocuments'
 import { AnalysisProgress } from '@/components/upload/AnalysisProgress'
+import { TestNotice } from '@/components/layout/TestNotice'
 import { DropZone } from '@/components/upload/DropZone'
 import { Button } from '@/components/ui/Button'
 import { UploadFile } from '@/lib/upload-files'
@@ -88,6 +89,9 @@ export default function UploadPage() {
         Upload strata documents for AI-powered analysis. Each file will be analyzed for risks,
         financial health, and key findings.
       </p>
+      <div className="mb-6">
+        <TestNotice />
+      </div>
 
       {items.length > 0 ? (
         <div className="space-y-6">

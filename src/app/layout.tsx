@@ -6,6 +6,7 @@ import { ToastProvider } from '@/components/ui/Toast'
 export const metadata: Metadata = {
   title: 'StrataLens — Strata Document Analysis',
   description: 'AI-powered strata document analysis for real estate professionals',
+  robots: { index: false }, // a private test, not for search engines
 }
 
 export default function RootLayout({

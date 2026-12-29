@@ -9,6 +9,7 @@ import {
   logUsage,
   readJsonReply,
 } from '@/lib/claude'
+import { ACCESS_COOKIE, refusePaidRequest } from '@/lib/access'
 import { getReplySchema } from '@/lib/analysis-schema'
 import { buildNativePdfContent, buildPageContent } from '@/lib/document-content'
 import { classifyDocument } from '@/lib/document-classifier'
@@ -29,6 +30,9 @@ function sendEvent(
 }
 
 export async function POST(request: NextRequest) {
+  const refusal = refusePaidRequest(request.cookies.get(ACCESS_COOKIE)?.value)
+  if (refusal) return new NextResponse(refusal.message, { status: refusal.status })
+
   const encoder = new TextEncoder()
 
   const stream = new ReadableStream({
