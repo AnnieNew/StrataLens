@@ -9,6 +9,8 @@ export function getAnthropicClient(): Anthropic {
     }
     client = new Anthropic({
       apiKey: process.env.ANTHROPIC_API_KEY,
+      // A folder of files can hit the rate limit; the SDK then waits as long as the API asks
+      maxRetries: 4,
     })
   }
   return client
