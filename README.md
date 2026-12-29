@@ -19,6 +19,18 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+### Putting it online
+
+Any Node host works (`npm run build`, then `npm start`). Set these on the host, never in the code:
+
+| Variable | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Pays for the analyses. Also set a spending limit on the Claude account. |
+| `ACCESS_PASSWORD` | Shared password for everyone who tries the app. In production, nobody gets in without it. Changing it signs everyone out. |
+| `DAILY_REQUEST_LIMIT` | Optional. Analyses and cross-file checks per day for all users together (default 100, resets at midnight in Vancouver). |
+
+`npm run dev` asks for no password unless `ACCESS_PASSWORD` is set.
+
 ---
 
 ## Features
@@ -169,5 +181,6 @@ src/
 
 - **localStorage only** — data does not sync across devices or browsers; clearing browser data loses everything
 - **Share link** — report URL only works in the same browser where documents were analyzed
-- **No auth** — anyone with access to the browser can see all properties
+- **No accounts** — everyone uses one shared password, and anyone with access to the browser can see all properties
+- **Daily limit** — counted in the server's memory, so a restart starts it again
 - **PDF quality** — scanned PDFs with no text layer may produce incomplete analysis (Claude handles these via native PDF blocks but OCR quality varies)
