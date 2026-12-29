@@ -44,3 +44,10 @@ export function formatPageList(pages: number[]): string {
   }
   return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}-${to}`)).join(', ')
 }
+
+export function formatCurrency(value: unknown): string {
+  if (value === null || value === undefined) return 'N/A'
+  const num = Number(value)
+  if (isNaN(num)) return String(value)
+  return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }).format(num)
+}

@@ -5,7 +5,6 @@ import { RiskFlagList } from './RiskFlagList'
 import { DocumentTypeView } from './DocumentTypeView'
 import { Card } from '@/components/ui/Card'
 import { formatDateTime, formatPageList } from '@/lib/utils'
-import { CheckCircle, ChevronRight } from 'lucide-react'
 
 interface AnalysisDashboardProps {
   document: StrataDocument
@@ -54,21 +53,6 @@ export function AnalysisDashboard({ document }: AnalysisDashboardProps) {
         <RiskFlagList flags={analysis.riskFlags} />
       </section>
 
-      {/* Key Findings */}
-      {analysis.keyFindings.length > 0 && (
-        <Card>
-          <h3 className="text-base font-semibold text-gray-900 mb-3">Key Findings</h3>
-          <ul className="space-y-2">
-            {analysis.keyFindings.map((finding, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
-                <ChevronRight className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                {finding}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
       {/* Document-type specific */}
       <section>
         <h3 className="text-base font-semibold text-gray-900 mb-3">Document Details</h3>
@@ -77,21 +61,6 @@ export function AnalysisDashboard({ document }: AnalysisDashboardProps) {
           documentSpecific={analysis.documentSpecific as Record<string, unknown>}
         />
       </section>
-
-      {/* Recommended Actions */}
-      {analysis.recommendedActions.length > 0 && (
-        <Card className="border-blue-200 bg-blue-50">
-          <h3 className="text-base font-semibold text-blue-900 mb-3">Recommended Actions</h3>
-          <ul className="space-y-2">
-            {analysis.recommendedActions.map((action, i) => (
-              <li key={i} className="flex items-start gap-2 text-sm text-blue-800">
-                <CheckCircle className="w-4 h-4 text-blue-500 shrink-0 mt-0.5" />
-                {action}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
     </div>
   )
 }

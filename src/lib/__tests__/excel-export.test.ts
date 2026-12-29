@@ -20,9 +20,7 @@ function analysis(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
     healthRating: 'moderate',
     executiveSummary: 'Fine overall.',
     riskFlags: [],
-    keyFindings: [],
     documentSpecific: {},
-    recommendedActions: [],
     analyzedAt: '2026-12-02T18:30:00.000Z',
     ...overrides,
   }
@@ -98,7 +96,6 @@ describe('buildReportSheets', () => {
                 category: 'special_levy',
                 title: 'Levy',
                 description: 'Roof levy',
-                recommendation: 'Ask',
                 sourceText: 'a levy of $1M',
                 sourcePage: 7,
               },
@@ -110,7 +107,7 @@ describe('buildReportSheets', () => {
     )
     expect(rows).toHaveLength(27)
     expect(rows[1]).toEqual([
-      'Critical', 'Special Levy', 'Levy', 'Roof levy', 'Ask', 'b.pdf', 7, 'a levy of $1M',
+      'Critical', 'Special Levy', 'Levy', 'Roof levy', 'b.pdf', 7, 'a levy of $1M',
     ])
   })
 
@@ -124,28 +121,27 @@ describe('buildReportSheets', () => {
               category: 'litigation',
               title: 'Lawsuit',
               description: 'An owner is suing.',
-              recommendation: 'Ask a lawyer.',
               sourceText: 'a claim was filed',
               sourcePage: 3,
             },
           ],
-          keyFindings: ['Quorum was met.'],
-          recommendedActions: ['Read the claim.'],
           documentSpecific: { deferredItems: [{ item: 'Pipes', estimatedCost: null }] },
         }),
       }),
       doc({ name: 'broken.pdf', status: 'error', analysis: undefined, errorMessage: 'Timed out' }),
     ]
     const sheets = buildReportSheets(property, documents)
-    expect(sheets).toHaveLength(5)
+    expect(sheets).toHaveLength(4)
     const rows = values([sheets[0]], 'Report')
     expect(rows).toContainEqual([
-      'Lawsuit', 'minutes.pdf', 'High', 3,
-      'An owner is suing.\nRecommendation: Ask a lawyer.\nQuote: "a claim was filed" (page 3)',
+      'Legal disputes', 'minutes.pdf', 'High', 3,
+      'Lawsuit\nAn owner is suing.\nQuote: "a claim was filed" (page 3)',
     ])
-    expect(rows).toContainEqual(['Meeting Minutes', 'minutes.pdf', null, null, 'Quorum was met.'])
-    expect(rows).toContainEqual(['Meeting Minutes', 'minutes.pdf', null, null, 'Read the claim.'])
-    expect(rows).toContainEqual(['Deferred maintenance', 'minutes.pdf', null, null, 'Pipes'])
+    expect(rows).toContainEqual(['Repairs and maintenance', 'minutes.pdf', null, null, 'Pipes'])
+    expect(rows).toContainEqual(['Attendance issues', 'minutes.pdf', null, null, 'Not stated'])
+    // Each risk and each list item appears once
+    expect(rows.flat().filter((v) => String(v).includes('An owner is suing.'))).toHaveLength(1)
+    expect(rows.flat().filter((v) => v === 'Pipes')).toHaveLength(1)
     expect(rows).toContainEqual(['broken.pdf', null, null, 'Failed', 'Timed out'])
   })
 
@@ -187,7 +183,6 @@ describe('buildReportSheets', () => {
             severity: 'high',
             status: 'recurring',
             summary: 'Patched twice.',
-            recommendation: 'Ask for the engineer report.',
             mentions: [
               { docName: 'jan.pdf', page: 2, text: 'Leak patched' },
               { docName: 'feb.pdf', text: 'Leak is back' },
@@ -199,7 +194,7 @@ describe('buildReportSheets', () => {
     const rows = values(buildReportSheets(checked, docs), 'Report')
     const start = rows.findIndex((r) => r[0] === 'Seen in more than one document')
     expect(rows.slice(start + 2, start + 5)).toEqual([
-      ['Parkade leak', 'Keeps coming back', 'High', null, 'Patched twice.\nRecommendation: Ask for the engineer report.'],
+      ['Parkade leak', 'Keeps coming back', 'High', null, 'Patched twice.'],
       [null, 'jan.pdf', null, 2, 'Leak patched'],
       [null, 'feb.pdf', null, null, 'Leak is back'],
     ])
@@ -240,12 +235,12 @@ describe('buildReportSheets', () => {
   it('removes characters Excel cannot open and caps very long text', () => {
     const rows = values(
       buildReportSheets(property, [
-        doc({ analysis: analysis({ keyFindings: ['bad\u0000\u000Btext', 'x'.repeat(40_000)] }) }),
+        doc({ analysis: analysis({ documentSpecific: { upcomingLevies: ['bad\u0000\u000Btext', 'x'.repeat(40_000)] } }) }),
       ]),
-      'Findings and actions'
-    )
-    expect(rows[1][2]).toBe('badtext')
-    expect(rows[2][2]).toHaveLength(32_767)
+      'Document details'
+    ).filter((row) => row[2] === 'Upcoming special levy')
+    expect(rows[0][3]).toBe('badtext')
+    expect(rows[1][3]).toHaveLength(32_767)
   })
 
   it('produces a file that can be written, even with nothing found', async () => {

@@ -174,13 +174,13 @@ function listItemCells(item: unknown): Row {
   return [text(detail), year, amountCell(obj.estimatedCost ?? obj.amount)]
 }
 
-function detailRows(doc: AnalyzedDocument): Row[] {
+function detailRows(doc: AnalyzedDocument, fields = DETAIL_FIELDS[doc.documentType]): Row[] {
   const rows: Row[] = []
   const specific = doc.analysis.documentSpecific
   const addRow = (label: string, ...cells: Row) =>
     rows.push([text(doc.name), text(DOCUMENT_TYPE_LABELS[doc.documentType]), text(label), ...cells])
 
-  for (const [key, label, kind] of DETAIL_FIELDS[doc.documentType]) {
+  for (const [key, label, kind] of fields) {
     const value =
       key === 'outdatedBylaws' ? getOutdatedBylaws(specific) : specific[key]
     const add = (...cells: Row) => addRow(label, ...cells)
@@ -221,11 +221,10 @@ function detailRows(doc: AnalyzedDocument): Row[] {
 // ─── Workbook ──────────────────────────────────────────────────────────────
 
 /** Everything the report says about a risk, in one cell */
-function riskDetails(risk: RiskFlag): string {
+function riskDetails(risk: Pick<RiskFlag, 'description' | 'sourceText' | 'sourcePage'>): string {
   const page = risk.sourcePage ? ` (page ${risk.sourcePage})` : ''
   return [
     risk.description,
-    risk.recommendation && `Recommendation: ${risk.recommendation}`,
     risk.sourceText && `Quote: "${risk.sourceText}"${page}`,
   ]
     .filter(Boolean)
@@ -241,7 +240,7 @@ export function buildReportSheets(
   documents: StrataDocument[],
   exportedAt: Date = new Date()
 ): ReportSheet[] {
-  const { analyzedDocs, risks, score, rating, minutes } = buildPropertyReport(documents)
+  const { analyzedDocs, risks, otherRisks, score, rating, minutes } = buildPropertyReport(documents)
   const crossFileCheck = getCurrentCheck(property, analyzedDocs)
   const label = (value: string) => text(value, { fontWeight: 'bold' })
   const countRisks = (severity: RiskSeverity) => risks.filter((r) => r.severity === severity).length
@@ -280,7 +279,14 @@ export function buildReportSheets(
                 text(item.docName),
                 item.severity ? severityCell(item.severity) : null,
                 item.page ? number(item.page) : null,
-                text(item.title ? `${item.title}\n${item.text}` : item.text),
+                text(
+                  [
+                    item.title,
+                    riskDetails({ description: item.text, sourceText: item.sourceText, sourcePage: item.page }),
+                  ]
+                    .filter(Boolean)
+                    .join('\n')
+                ),
               ])
             )
           )
@@ -295,7 +301,7 @@ export function buildReportSheets(
                 text(ISSUE_STATUS_LABELS[issue.status]),
                 severityCell(issue.severity),
                 null,
-                text(`${issue.summary}\nRecommendation: ${issue.recommendation}`),
+                text(issue.summary),
               ],
               ...issue.mentions.map((mention): Row => [
                 null,
@@ -339,48 +345,29 @@ export function buildReportSheets(
               ]
         )
       ),
-      ...section(
-        `Risks (${risks.length})`,
-        ['Risk', 'File', 'Severity', 'Page', 'Details'],
-        risks.map((risk) => [
-          text(risk.title, { fontWeight: 'bold' }),
-          text(risk.docName),
-          severityCell(risk.severity),
-          risk.sourcePage ? number(risk.sourcePage) : null,
-          text(riskDetails(risk)),
-        ])
-      ),
-      ...section(
-        'Key findings',
-        ['Document type', 'File', ' ', ' ', 'Finding'],
-        analyzedDocs.flatMap((doc) =>
-          doc.analysis.keyFindings.map((finding): Row => [
-            text(DOCUMENT_TYPE_LABELS[doc.documentType]),
-            text(doc.name),
-            null,
-            null,
-            text(finding),
-          ])
-        )
-      ),
-      ...section(
-        'Recommended actions',
-        ['Document type', 'File', ' ', ' ', 'Action'],
-        analyzedDocs.flatMap((doc) =>
-          doc.analysis.recommendedActions.map((action): Row => [
-            text(DOCUMENT_TYPE_LABELS[doc.documentType]),
-            text(doc.name),
-            null,
-            null,
-            text(action),
-          ])
-        )
-      ),
+      ...(minutes && otherRisks.length === 0
+        ? []
+        : section(
+            minutes ? `Risks from the other files (${otherRisks.length})` : `Risks (${otherRisks.length})`,
+            ['Risk', 'File', 'Severity', 'Page', 'Details'],
+            otherRisks.map((risk) => [
+              text(risk.title, { fontWeight: 'bold' }),
+              text(risk.docName),
+              severityCell(risk.severity),
+              risk.sourcePage ? number(risk.sourcePage) : null,
+              text(riskDetails(risk)),
+            ])
+          )),
       ...section(
         'Document details',
         ['Item', 'File', 'Year', 'Amount (CAD)', 'Detail'],
         analyzedDocs
-          .flatMap(detailRows)
+          .flatMap((doc) =>
+            // The lists from the minutes are already in the minutes section
+            doc.documentType === 'meeting_minutes'
+              ? detailRows(doc, DETAIL_FIELDS.meeting_minutes.filter(([, , kind]) => kind !== 'list'))
+              : detailRows(doc)
+          )
           .map(([file, , item, detail, year, amount]) => [
             item,
             file,
@@ -455,7 +442,6 @@ export function buildReportSheets(
       ['Category', 22],
       ['Risk', 32],
       ['Description', 60],
-      ['Recommendation', 50],
       ['File', 32],
       ['Page', 9],
       ['Quote from the file', 60],
@@ -465,27 +451,9 @@ export function buildReportSheets(
       text(RISK_CATEGORY_LABELS[risk.category]),
       text(risk.title),
       text(risk.description),
-      text(risk.recommendation ?? ''),
       text(risk.docName),
       risk.sourcePage ? number(risk.sourcePage) : null,
       text(risk.sourceText ?? ''),
-    ])
-  )
-
-  const findings = tableSheet(
-    'Findings and actions',
-    [
-      ['File', 40],
-      ['Type', 22],
-      ['Text', 110],
-    ],
-    analyzedDocs.flatMap((doc) => [
-      ...doc.analysis.keyFindings.map((f): Row => [text(doc.name), text('Key finding'), text(f)]),
-      ...doc.analysis.recommendedActions.map((a): Row => [
-        text(doc.name),
-        text('Recommended action'),
-        text(a),
-      ]),
     ])
   )
 
@@ -499,10 +467,10 @@ export function buildReportSheets(
       ['Year', 9],
       ['Amount (CAD)', 18],
     ],
-    analyzedDocs.flatMap(detailRows)
+    analyzedDocs.flatMap((doc) => detailRows(doc))
   )
 
-  return [report, files, riskSheet, findings, details]
+  return [report, files, riskSheet, details]
 }
 
 /** File name for the export, without characters that Windows or macOS reject */

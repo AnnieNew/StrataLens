@@ -53,9 +53,6 @@ export function CrossFileSummary({
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-gray-600">
-                  <span className="font-medium">Recommendation:</span> {issue.recommendation}
-                </p>
               </div>
             ))}
           </div>

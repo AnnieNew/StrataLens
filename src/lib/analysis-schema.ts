@@ -19,7 +19,6 @@ export const RiskFlagSchema = z.object({
   description: z.string(),
   sourceText: z.string().optional(),
   sourcePage: z.number().nullish(),
-  recommendation: z.string().optional(),
 })
 
 export const AnalysisResultSchema = z.object({
@@ -27,9 +26,7 @@ export const AnalysisResultSchema = z.object({
   healthRating: z.enum(['critical', 'poor', 'moderate', 'good', 'excellent']),
   executiveSummary: z.string(),
   riskFlags: z.array(RiskFlagSchema),
-  keyFindings: z.array(z.string()),
   documentSpecific: z.record(z.string(), z.unknown()),
-  recommendedActions: z.array(z.string()),
   analyzedAt: z.string(),
   omittedPages: z.array(z.number()).optional(),
 })
@@ -122,7 +119,6 @@ export function getReplySchema(documentType: DocumentType) {
       RiskFlagSchema.extend({
         sourceText: z.string(),
         sourcePage: z.number().nullable(),
-        recommendation: z.string(),
       })
     ),
     documentSpecific: documentSpecificSchemas[documentType].extend(sharedFieldsSchema.shape),

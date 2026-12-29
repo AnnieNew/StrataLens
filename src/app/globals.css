@@ -39,8 +39,4 @@ body {
   .report-section {
     page-break-inside: avoid;
   }
-
-  .report-page-break {
-    page-break-before: always;
-  }
 }

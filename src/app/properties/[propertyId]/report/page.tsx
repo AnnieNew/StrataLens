@@ -5,18 +5,17 @@ import { useRef, useState } from 'react'
 import { useProperty } from '@/hooks/useProperties'
 import { useDocuments } from '@/hooks/useDocuments'
 import { HealthScoreGauge } from '@/components/analysis/HealthScoreGauge'
-import { RiskFlagList } from '@/components/analysis/RiskFlagList'
+import { RiskSummary } from '@/components/analysis/RiskSummary'
 import { MinutesSummary } from '@/components/analysis/MinutesSummary'
 import { CrossFileSummary } from '@/components/analysis/CrossFileSummary'
 import { DocumentChecklist } from '@/components/analysis/DocumentChecklist'
-import { DocumentTypeView } from '@/components/analysis/DocumentTypeView'
+import { FileSummaries } from '@/components/analysis/FileSummaries'
 import { Button } from '@/components/ui/Button'
-import { DOCUMENT_TYPE_LABELS } from '@/types'
-import { formatDate, formatDateTime } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 import { buildPropertyReport, getDisclaimer } from '@/lib/report'
 import { downloadExcelReport } from '@/lib/excel-export'
 import Link from 'next/link'
-import { ChevronLeft, Printer, Link2, FileSpreadsheet, Building2, CheckCircle } from 'lucide-react'
+import { ChevronLeft, Printer, Link2, FileSpreadsheet, Building2 } from 'lucide-react'
 import { useToast } from '@/components/ui/Toast'
 
 export default function ReportPage() {
@@ -28,7 +27,7 @@ export default function ReportPage() {
   const printRef = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
 
-  const { analyzedDocs, risks, score, rating, minutes } = buildPropertyReport(documents)
+  const { analyzedDocs, risks, otherRisks, score, rating, minutes } = buildPropertyReport(documents)
 
   const handlePrint = () => window.print()
 
@@ -150,102 +149,12 @@ export default function ReportPage() {
             </div>
           </section>
 
-          {/* Consolidated Risk Matrix */}
-          {risks.length > 0 && (
-            <section className="report-section">
-              <h2 className="text-xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">
-                Risk Summary ({risks.length} total)
-              </h2>
-              <div className="space-y-2">
-                {risks.slice(0, 20).map((risk, i) => (
-                  <div key={i} className={`p-3 rounded-lg border text-sm ${
-                    risk.severity === 'critical' ? 'bg-red-50 border-red-200' :
-                    risk.severity === 'high' ? 'bg-orange-50 border-orange-200' :
-                    risk.severity === 'medium' ? 'bg-yellow-50 border-yellow-200' :
-                    'bg-blue-50 border-blue-100'
-                  }`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <span className="font-semibold text-gray-900">{risk.title}</span>
-                        <span className="text-gray-400 text-xs ml-2">— {risk.docName}</span>
-                        <p className="text-gray-700 mt-0.5 text-xs">{risk.description}</p>
-                      </div>
-                      <span className={`shrink-0 text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
-                        risk.severity === 'critical' ? 'bg-red-200 text-red-800' :
-                        risk.severity === 'high' ? 'bg-orange-200 text-orange-800' :
-                        risk.severity === 'medium' ? 'bg-yellow-200 text-yellow-800' :
-                        'bg-blue-200 text-blue-800'
-                      }`}>
-                        {risk.severity}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
+          {/* Risks the minutes section doesn't already show */}
+          {otherRisks.length > 0 && <RiskSummary risks={otherRisks} afterMinutes={!!minutes} />}
 
           <DocumentChecklist documents={analyzedDocs} />
 
-          {/* Per-document sections */}
-          {analyzedDocs.map((doc, index) => (
-            <section key={doc.id} className={`report-section ${index > 0 ? 'report-page-break' : ''}`}>
-              <h2 className="text-xl font-bold text-gray-900 mb-4 pb-2 border-b border-gray-200">
-                {doc.name}
-              </h2>
-              <div className="text-sm text-gray-500 mb-4">
-                {DOCUMENT_TYPE_LABELS[doc.documentType]} · Analyzed {formatDateTime(doc.analysis.analyzedAt)}
-              </div>
-
-              <div className="flex items-start gap-6 mb-6">
-                <HealthScoreGauge score={doc.analysis.healthScore} rating={doc.analysis.healthRating} size="md" />
-                <p className="text-gray-600 text-sm leading-relaxed flex-1">{doc.analysis.executiveSummary}</p>
-              </div>
-
-              {doc.analysis.riskFlags.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-base font-semibold text-gray-800 mb-3">Risk Flags</h3>
-                  <RiskFlagList flags={doc.analysis.riskFlags} compact />
-                </div>
-              )}
-
-              {doc.analysis.keyFindings.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-base font-semibold text-gray-800 mb-3">Key Findings</h3>
-                  <ul className="space-y-1">
-                    {doc.analysis.keyFindings.map((finding, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
-                        <span className="text-blue-400 mt-0.5">›</span>
-                        {finding}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {doc.analysis.recommendedActions.length > 0 && (
-                <div className="mb-6">
-                  <h3 className="text-base font-semibold text-gray-800 mb-3">Recommended Actions</h3>
-                  <ul className="space-y-1">
-                    {doc.analysis.recommendedActions.map((action, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm text-blue-800">
-                        <CheckCircle className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
-                        {action}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div>
-                <h3 className="text-base font-semibold text-gray-800 mb-3">Document Details</h3>
-                <DocumentTypeView
-                  documentType={doc.documentType}
-                  documentSpecific={doc.analysis.documentSpecific as Record<string, unknown>}
-                />
-              </div>
-            </section>
-          ))}
+          <FileSummaries documents={analyzedDocs} />
 
           {/* Disclaimer */}
           <footer className="pt-6 border-t border-gray-200">

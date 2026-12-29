@@ -23,10 +23,12 @@ export function MinutesSummary({ summary }: { summary: Summary }) {
                 <li key={i} className="py-2 flex items-start justify-between gap-4 text-sm break-inside-avoid">
                   <div className="min-w-0">
                     {item.title && <p className="font-medium text-gray-900">{item.title}</p>}
-                    <p className="text-gray-700">{item.text}</p>
-                    <p className="text-xs text-gray-500 mt-0.5 break-words">
-                      {item.docName}
-                      {item.page ? `, page ${item.page}` : ''}
+                    <p className="text-gray-700 break-words">
+                      {item.text}{' '}
+                      <span className="text-xs text-gray-500">
+                        ({item.docName}
+                        {item.page ? `, page ${item.page}` : ''})
+                      </span>
                     </p>
                   </div>
                   {item.severity && (

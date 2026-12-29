@@ -28,7 +28,6 @@ export interface RiskFlag {
   sourceText?: string
   /** Page of the uploaded PDF the quote is on, counting from 1 */
   sourcePage?: number | null
-  recommendation?: string
 }
 
 export interface AnalysisResult {
@@ -36,9 +35,9 @@ export interface AnalysisResult {
   healthRating: HealthRating
   executiveSummary: string
   riskFlags: RiskFlag[]
-  keyFindings: string[]
+  /** Only in analyses from before key findings were dropped. Not shown, but still compared across files. */
+  keyFindings?: string[]
   documentSpecific: Record<string, unknown>
-  recommendedActions: string[]
   analyzedAt: string
   /** Pages of a long document that were judged not relevant and left out of the analysis */
   omittedPages?: number[]
@@ -65,7 +64,6 @@ export interface CrossFileIssue {
   severity: RiskSeverity
   status: 'ongoing' | 'recurring' | 'resolved' | 'unclear'
   summary: string
-  recommendation: string
   /** Where it is mentioned, oldest document first */
   mentions: { docName: string; docDate?: string; page?: number; text: string }[]
 }

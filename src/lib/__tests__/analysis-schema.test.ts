@@ -20,9 +20,7 @@ function validAnalysisResult() {
     healthRating: 'good' as const,
     executiveSummary: 'The strata is in generally good financial health.',
     riskFlags: [validRiskFlag()],
-    keyFindings: ['CRF is well funded', 'No active litigation'],
     documentSpecific: { fiscalYear: '2023', crfBalance: 245000 },
-    recommendedActions: ['Review the approved special levy timeline'],
     analyzedAt: new Date().toISOString(),
   }
 }
@@ -38,7 +36,7 @@ describe('RiskFlagSchema', () => {
     const flag = {
       ...validRiskFlag(),
       sourceText: 'Motion carried at AGM',
-      recommendation: 'Budget for the levy now',
+      sourcePage: 4,
     }
     expect(RiskFlagSchema.safeParse(flag).success).toBe(true)
   })
@@ -148,11 +146,6 @@ describe('AnalysisResultSchema', () => {
     expect(AnalysisResultSchema.safeParse(result).success).toBe(false)
   })
 
-  it('rejects result missing recommendedActions', () => {
-    const { recommendedActions: _, ...result } = validAnalysisResult()
-    expect(AnalysisResultSchema.safeParse(result).success).toBe(false)
-  })
-
   it('rejects result missing analyzedAt', () => {
     const { analyzedAt: _, ...result } = validAnalysisResult()
     expect(AnalysisResultSchema.safeParse(result).success).toBe(false)
@@ -164,8 +157,6 @@ describe('AnalysisResultSchema', () => {
     expect(typeof result.healthScore).toBe('number')
     expect(typeof result.executiveSummary).toBe('string')
     expect(Array.isArray(result.riskFlags)).toBe(true)
-    expect(Array.isArray(result.keyFindings)).toBe(true)
-    expect(Array.isArray(result.recommendedActions)).toBe(true)
     expect(typeof result.documentSpecific).toBe('object')
   })
 })
@@ -183,5 +174,10 @@ describe('getReplySchema', () => {
     const promptFields = Array.from(getUserPrompt(type).matchAll(/^- (\w+):/gm), (m) => m[1])
     expect(Object.keys(properties).sort()).toEqual(promptFields.sort())
     expect(required.length).toBe(promptFields.length)
+  })
+
+  it.each(types)('does not ask for advice or key findings in %s', (type) => {
+    const schema = JSON.stringify(zodOutputFormat(getReplySchema(type)).schema)
+    expect(schema).not.toMatch(/"(recommendation|recommendedActions|keyFindings)"/)
   })
 })
